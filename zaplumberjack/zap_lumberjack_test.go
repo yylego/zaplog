@@ -18,8 +18,8 @@ func TestNewConfig(t *testing.T) {
 	output := `{
 	"filename": "stdout",
 	"max_size": 500,
-	"maxbackups": 5,
-	"maxage": 3650,
+	"max_backups": 5,
+	"max_age": 3650,
 	"compress": false,
 	"level": "DEBUG"
 }`

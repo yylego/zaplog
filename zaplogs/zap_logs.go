@@ -9,31 +9,25 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/pkg/errors"
 	"github.com/yylego/zaplog/internal/utils"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
 
-// ParseLevel converts string level name to zapcore.Level
-// Supports debug, info, warn, error, panic (case-insensitive), defaults to info
+// ParseLevel converts a string level name to zapcore.Level
+// Handles the whole set of zap levels (debug through fatal, case-insensitive); panics on an unknown name
 //
 // ParseLevel 将字符串级别名称转换为 zapcore.Level
-// 支持 debug, info, warn, error, panic (不区分大小写)，默认为 info
+// 支持 zap 全部级别 (debug 到 fatal, 不区分大小写)，未知名称直接 panic
 func ParseLevel(level string) zapcore.Level {
-	switch strings.ToLower(level) {
-	case "debug":
-		return zap.DebugLevel
-	case "info":
-		return zap.InfoLevel
-	case "warn":
-		return zap.WarnLevel
-	case "error":
-		return zap.ErrorLevel
-	case "panic":
-		return zap.PanicLevel
-	default:
-		return zap.InfoLevel
+	parsed, err := zapcore.ParseLevel(level)
+	if err != nil {
+		// Unparseable level names panic with context instead of a silent wrong default
+		// 无法解析的级别名带上下文直接 panic，而非静默降级
+		panic(errors.WithMessagef(err, "cannot parse log level %q", level))
 	}
+	return parsed
 }
 
 // NewEncoder creates appropriate encoder based on debug mode
@@ -49,6 +43,23 @@ func NewEncoder(debug bool) zapcore.Encoder {
 	}
 }
 
+// applyCommonEncoderConfig applies the shared zaplog appearance to an EncoderConfig
+// ISO8601 time, uppercase level, and a caller encoder (trimmed path in debug, short path in production)
+// Keeps the two encoders below in sync without writing these settings twice
+//
+// applyCommonEncoderConfig 把 zaplog 统一的外观应用到 EncoderConfig
+// ISO8601 时间、大写级别，以及 caller 编码器（debug 用裁剪路径，生产用短路径）
+// 让下面两个编码器共用这套设置，不用各写一遍
+func applyCommonEncoderConfig(encoderConfig *zapcore.EncoderConfig, debug bool) {
+	encoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
+	encoderConfig.EncodeLevel = zapcore.CapitalLevelEncoder
+	if debug {
+		encoderConfig.EncodeCaller = NewCallerEncoderTrimPath()
+	} else {
+		encoderConfig.EncodeCaller = zapcore.ShortCallerEncoder
+	}
+}
+
 // NewDevelopmentEncoder creates console encoder with dev-mode settings
 // Uses ISO8601 time format, capital level, and trimmed path
 //
@@ -56,9 +67,7 @@ func NewEncoder(debug bool) zapcore.Encoder {
 // 使用 ISO8601 时间格式、大写级别和裁剪路径
 func NewDevelopmentEncoder() zapcore.Encoder {
 	encoderConfig := zap.NewDevelopmentEncoderConfig()
-	encoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
-	encoderConfig.EncodeLevel = zapcore.CapitalLevelEncoder
-	encoderConfig.EncodeCaller = NewCallerEncoderTrimPath()
+	applyCommonEncoderConfig(&encoderConfig, true)
 	return zapcore.NewConsoleEncoder(encoderConfig)
 }
 
@@ -69,9 +78,7 @@ func NewDevelopmentEncoder() zapcore.Encoder {
 // 使用 ISO8601 时间格式、大写级别和短路径
 func NewProductionsEncoder() zapcore.Encoder {
 	encoderConfig := zap.NewProductionEncoderConfig()
-	encoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
-	encoderConfig.EncodeLevel = zapcore.CapitalLevelEncoder
-	encoderConfig.EncodeCaller = zapcore.ShortCallerEncoder // Default but set explicit // 默认值但显式设置
+	applyCommonEncoderConfig(&encoderConfig, false)
 	return zapcore.NewJSONEncoder(encoderConfig)
 }
 

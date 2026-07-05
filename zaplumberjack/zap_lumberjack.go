@@ -23,8 +23,8 @@ import (
 //	{
 //		"filename": "stdout",
 //		"max_size": 500,
-//		"maxbackups": 5,
-//		"maxage": 3650,
+//		"max_backups": 5,
+//		"max_age": 3650,
 //		"compress": false,
 //		"level": "debug"
 //	}
@@ -32,12 +32,12 @@ import (
 // Config 表示支持 JSON 的 lumberjack 配置
 // 默认 JSON 配置示例见上
 type Config struct {
-	Filename   string `json:"filename"`   // Log file path or stdout/stderr // 日志文件路径或 stdout/stderr
-	MaxSize    int    `json:"max_size"`   // Max size in megabytes before rotation // 轮转前的最大大小 (MB)
-	MaxBackups int    `json:"maxbackups"` // Max count of old log files to retain // 保留的旧日志文件最大数量
-	MaxAge     int    `json:"maxage"`     // Max days to retain old log files // 保留旧日志文件的最大天数
-	Compress   bool   `json:"compress"`   // Whether to compress rotated files // 是否压缩轮转的文件
-	Level      string `json:"level"`      // Log level (debug, info, warn, error) // 日志级别
+	Filename   string `json:"filename"`    // Log file path or stdout/stderr // 日志文件路径或 stdout/stderr
+	MaxSize    int    `json:"max_size"`    // Max size in megabytes before rotation // 轮转前的最大大小 (MB)
+	MaxBackups int    `json:"max_backups"` // Max count of old log files to retain // 保留的旧日志文件最大数量
+	MaxAge     int    `json:"max_age"`     // Max days to retain old log files // 保留旧日志文件的最大天数
+	Compress   bool   `json:"compress"`    // Whether to compress rotated files // 是否压缩轮转的文件
+	Level      string `json:"level"`       // Log level (debug, info, warn, error) // 日志级别
 }
 
 // NewConfig creates a new Config with default settings
@@ -117,8 +117,8 @@ func GetLogger(configs []*ZapLumberjack) *zap.Logger {
 // NewLogger 使用自定义设置创建日志实例
 // skipDepth 已在内部处理，通常传 0 即可
 func NewLogger(configs []*ZapLumberjack, debug bool, skipDepth int) *zap.Logger {
-	if len(configs) <= 0 {
-		panic("no configs")
+	if len(configs) == 0 {
+		panic(errors.New("no configs given, need at least one"))
 	}
 	tee := NewZapTee(configs, zaplogs.NewEncoder(debug))
 	options := zaplogs.NewLoggerOptionsWithSkip(debug, skipDepth)

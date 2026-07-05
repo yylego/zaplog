@@ -77,6 +77,19 @@ func NewZapLog(cfg *Config) (*zap.Logger, error) {
 	return zapLog, nil
 }
 
+// MustNewLog creates a new zap.Logger from Config, panics on error
+// Pairs with SetLog to swap the package-wide logs in one line: zaplog.SetLog(zaplog.MustNewLog(cfg))
+//
+// MustNewLog 从 Config 创建新的 zap.Logger，出错时 panic
+// 配合 SetLog 一行替换包级日志：zaplog.SetLog(zaplog.MustNewLog(cfg))
+func MustNewLog(cfg *Config) *zap.Logger {
+	zapLog, err := NewZapLog(cfg)
+	if err != nil {
+		panic(errors.Wrap(err, "ERROR WHEN NEW ZAP LOG"))
+	}
+	return zapLog
+}
+
 // NewZapConfig creates zap.Config based on debug mode, level and output paths
 // Development mode uses trimmed path encoding, production uses short encoding
 //
@@ -86,12 +99,10 @@ func NewZapConfig(debug bool, level string, outputPaths []string) *zap.Config {
 	var config *zap.Config
 	if debug {
 		config = utils.GetValuePointer(zap.NewDevelopmentConfig())
-		// Keep stack trace printing, same as default // 保留错误调用栈打印，与默认值相同
-		config.EncoderConfig.EncodeCaller = zaplogs.NewCallerEncoderTrimPath()
+		config.EncoderConfig.EncodeCaller = zaplogs.NewCallerEncoderTrimPath() // Trimmed path in debug // debug 用裁剪路径
 	} else {
 		config = utils.GetValuePointer(zap.NewProductionConfig())
-		// Keep caller info in logs, same as default // 保留日志中的调用者信息，与默认值相同
-		config.EncoderConfig.EncodeCaller = zapcore.ShortCallerEncoder
+		config.EncoderConfig.EncodeCaller = zapcore.ShortCallerEncoder // Short path in production // 生产用短路径
 	}
 	if len(outputPaths) > 0 {
 		config.OutputPaths = outputPaths

@@ -15,7 +15,11 @@ func TestParseLevel(t *testing.T) {
 	require.Equal(t, zap.WarnLevel, ParseLevel("warn"))
 	require.Equal(t, zap.ErrorLevel, ParseLevel("error"))
 	require.Equal(t, zap.PanicLevel, ParseLevel("panic"))
-	require.Equal(t, zap.InfoLevel, ParseLevel("unknown"))
+	require.Equal(t, zap.FatalLevel, ParseLevel("fatal"))   // Now handled // 现在支持
+	require.Equal(t, zap.DPanicLevel, ParseLevel("dpanic")) // Now handled // 现在支持
+	require.Equal(t, zap.InfoLevel, ParseLevel("INFO"))     // Case-insensitive // 不区分大小写
+	require.Equal(t, zap.InfoLevel, ParseLevel(""))         // Blank means info // 空串即 info
+	require.Panics(t, func() { ParseLevel("unknown") })     // Unparseable name panics // 无法解析的名称 panic
 }
 
 func TestNewEncoderUsage(t *testing.T) {
