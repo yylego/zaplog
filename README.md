@@ -1,9 +1,13 @@
+<!-- TEMPLATE (EN) BEGIN: BADGES -->
+
 [![GitHub Workflow Status (branch)](https://img.shields.io/github/actions/workflow/status/yylego/zaplog/release.yml?branch=main&label=BUILD)](https://github.com/yylego/zaplog/actions/workflows/release.yml?query=branch%3Amain)
 [![GoDoc](https://pkg.go.dev/badge/github.com/yylego/zaplog)](https://pkg.go.dev/github.com/yylego/zaplog)
 [![Coverage Status](https://img.shields.io/coveralls/github/yylego/zaplog/main.svg)](https://coveralls.io/github/yylego/zaplog?branch=main)
-[![Supported Go Versions](https://img.shields.io/badge/Go-1.22--1.25-lightgrey.svg)](https://go.dev/)
+[![Supported Go Versions](https://img.shields.io/badge/Go-1.22%2B-lightgrey.svg)](https://go.dev/)
 [![GitHub Release](https://img.shields.io/github/release/yylego/zaplog.svg)](https://github.com/yylego/zaplog/releases)
 [![Go Report Card](https://goreportcard.com/badge/github.com/yylego/zaplog)](https://goreportcard.com/report/github.com/yylego/zaplog)
+
+<!-- TEMPLATE (EN) CLOSE: BADGES -->
 
 # ZapLog - Flexible and High-Performance Logging in Go
 
@@ -16,7 +20,8 @@ ZapLog is a lightweight, flexible logging package designed to support Go applica
 ## CHINESE README
 
 [中文说明](README.zh.md)
-<!-- TEMPLATE (EN) END: LANGUAGE NAVIGATION -->
+
+<!-- TEMPLATE (EN) CLOSE: LANGUAGE NAVIGATION -->
 
 ## Installation
 
@@ -24,7 +29,147 @@ ZapLog is a lightweight, flexible logging package designed to support Go applica
 go get github.com/yylego/zaplog
 ```
 
-## Core Features
+## Quick Start
+
+### Package-Wide Logs
+
+`zaplog.LOG` is the structured log, and `zaplog.SUG` is the sugared one with printf style:
+
+```go
+package main
+
+import (
+	"github.com/yylego/zaplog"
+	"go.uber.org/zap"
+)
+
+func main() {
+	{
+		zaplog.LOG.Info("abc", zap.String("xyz", "uvw"))
+		zaplog.LOG.Error("abc", zap.String("xyz", "uvw"))
+		zaplog.LOG.Debug("abc", zap.String("xyz", "uvw"))
+		zaplog.LOG.Warn("abc", zap.String("xyz", "uvw"))
+	}
+	{
+		zaplog.SUG.Infof("abc xyz=%v", "uvw")
+		zaplog.SUG.Errorf("abc xyz=%v", "uvw")
+		zaplog.SUG.Debugf("abc xyz=%v", "uvw")
+		zaplog.SUG.Warnf("abc xyz=%v", "uvw")
+	}
+}
+```
+
+⬆️ **Source:** [Source](internal/demos/demo1x/main.go)
+
+### Custom Config with SetLog
+
+Build a log from `Config`, then swap each package-wide log (`LOG`, `SUG`, `LOGS`, `ZAPS`) in one line. Do it at startup:
+
+```go
+package main
+
+import (
+	"github.com/yylego/zaplog"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+)
+
+func main() {
+	// Build a log from Config, then swap the package-wide logs in one line
+	cfg := zaplog.NewConfig().WithLevel(zapcore.InfoLevel)
+	zaplog.SetLog(zaplog.MustNewLog(cfg).With(zap.String("service", "demo")))
+
+	zaplog.LOG.Debug("not printed, below INFO")
+	zaplog.LOG.Info("abc", zap.String("xyz", "uvw"))
+	zaplog.SUG.Infof("abc xyz=%v", "uvw")
+}
+```
+
+⬆️ **Source:** [Source](internal/demos/demo2x/main.go)
+
+### Stack Skip in Wrapping Functions
+
+A wrapping function that logs on behalf of the code that calls it uses `zaplog.LOGS.Skip1`, so the log points at the line that calls that function:
+
+```go
+package main
+
+import (
+	"github.com/yylego/zaplog"
+	"go.uber.org/zap"
+)
+
+func main() {
+	// The log reports this line
+	zaplog.LOG.Info("direct log", zap.String("xyz", "uvw"))
+
+	// The log reports this line too, not the line inside logStep
+	logStep("step one")
+}
+
+// logStep is a wrapping function that logs on behalf of the code that calls it
+// Skip1 skips logStep itself, so the log points at the line that calls logStep
+func logStep(step string) {
+	zaplog.LOGS.Skip1.Info("step done", zap.String("step", step))
+}
+```
+
+⬆️ **Source:** [Source](internal/demos/demo3x/main.go)
+
+`LOGS.Skip0` to `LOGS.Skip4` come prebuilt, and `LOGS.Skip(n)` covers the depths past 4.
+
+### Panic with the Error Itself
+
+zap panics with the log message string, so `recover()` gets `"ERROR"` and the error is gone. Add `WithPanicCause` to panic with the error itself, and the PANIC log comes out first as before:
+
+```go
+zaplog.LOGS.Skip1.WithOptions(zaplog.WithPanicCause(err)).Panic("ERROR", zap.Error(err))
+```
+
+### Log File Rotation (`zaplumberjack`)
+
+```go
+// Write INFO and above into a rotated file, DEBUG and above to stdout
+fileOutput := zaplumberjack.NewZapLumberjackFromConfig(zaplumberjack.NewConfig("logs/app.log", zapcore.InfoLevel))
+defer func() { _ = fileOutput.Close() }()
+stdOutput := zaplumberjack.NewZapLumberjackFromConfig(zaplumberjack.NewConfig("stdout", zapcore.DebugLevel))
+
+zaplog.SetLog(zaplumberjack.GetLogger([]*zaplumberjack.ZapLumberjack{fileOutput, stdOutput}))
+```
+
+With the default settings the file rotates at 500 MB and keeps 5 old files, see `zaplumberjack.NewConfig`.
+
+`GetLogger` writes console lines. To write JSON lines, build the log from `NewLoggerConfig`:
+
+```go
+zapLog := zaplumberjack.NewLogger(zaplumberjack.NewLoggerConfig(fileOutput, stdOutput).WithEncoding(zaplogs.EncodingJSON).WithDebug(false))
+```
+
+## Output Format
+
+Two settings, each with its own job:
+
+- `Encoding` decides how each line looks: `zaplogs.EncodingConsole` (`"console"`) and `zaplogs.EncodingJSON` (`"json"`). The values are those of zap's own `zap.Config.Encoding`; zap has no constants, so zaplogs names them. Each value past these two comes back as an error, the encodings registered into zap included, since zaplog defines the appearance of these two alone.
+- `Level` takes zap's own `zapcore.Level`. Being an int type, `zapcore.InvalidLevel` and the like compile too, and these come back as an error.
+- `Debug` switches development mode and leaves the line format alone.
+
+The same `LOG.Info("hello", zap.String("k", "v"))` in each encoding:
+
+```text
+console: 2026-01-02T15:04:05.000+0800	INFO	demo/main.go:15:main.run	hello	{"k": "v"}
+json:    {"level":"INFO","ts":"2026-01-02T15:04:05.000+0800","caller":"demo/main.go:15","msg":"hello","k":"v"}
+```
+
+| Setting    | `true` / `EncodingConsole`                               | `false` / `EncodingJSON`                                    |
+| ---------- | -------------------------------------------------------- | ----------------------------------------------------------- |
+| `Encoding` | Tab-separated text, code position with the function name | One JSON object each line, keys `level` `ts` `caller` `msg` |
+| `Debug`    | Stack trace from WARN, `DPanic` panics                   | Stack trace from ERROR, `DPanic` just logs                  |
+
+Each log is kept in both modes: zaplog turns off zap's sampling, which would drop repeats past 100 each second.
+
+Defaults: `zaplog.LOG`, `zaplog.NewConfig()`, `zaplumberjack.GetLogger` and `zaplumberjack.NewLoggerConfig` each write console lines with `Debug` on.
+
+## Advanced Usage
 
 ### 1. **Basic Logging**
 
@@ -49,8 +194,8 @@ zaplog.LOG.Error("Error message", zap.Int("key1", 1), zap.Error(errors.New("erro
 Use `zaplog.SUG` to make simple logs, which supports variadic arguments:
 
 ```go
-SUG.Debug("Simplified log", "key1", "value1", "key2", 2)
-SUG.Error("Simplified error", errors.New("error"))
+zaplog.SUG.Debug("Simplified log", "key1", "value1", "key2", 2)
+zaplog.SUG.Error("Simplified error", errors.New("error"))
 ```
 
 ### 4. **Creating Sub-Loggers (SubZap)**
@@ -141,11 +286,4 @@ Welcome to contribute to this project via submitting merge requests and reportin
 
 **Have Fun Coding with this package!** 🎉🎉🎉
 
-<!-- TEMPLATE (EN) END: STANDARD PROJECT FOOTER -->
-
----
-
-## GitHub Stars
-
-[![Stargazers](https://starchart.cc/yylego/zaplog.svg?variant=adaptive)](https://starchart.cc/yylego/zaplog)
-
+<!-- TEMPLATE (EN) CLOSE: STANDARD PROJECT FOOTER -->

@@ -1,65 +1,89 @@
 package zaplogs
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
+	"runtime"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
 
-func TestParseLevel(t *testing.T) {
-	require.Equal(t, zap.DebugLevel, ParseLevel("debug"))
-	require.Equal(t, zap.InfoLevel, ParseLevel("info"))
-	require.Equal(t, zap.WarnLevel, ParseLevel("warn"))
-	require.Equal(t, zap.ErrorLevel, ParseLevel("error"))
-	require.Equal(t, zap.PanicLevel, ParseLevel("panic"))
-	require.Equal(t, zap.FatalLevel, ParseLevel("fatal"))   // Now handled // 现在支持
-	require.Equal(t, zap.DPanicLevel, ParseLevel("dpanic")) // Now handled // 现在支持
-	require.Equal(t, zap.InfoLevel, ParseLevel("INFO"))     // Case-insensitive // 不区分大小写
-	require.Equal(t, zap.InfoLevel, ParseLevel(""))         // Blank means info // 空串即 info
-	require.Panics(t, func() { ParseLevel("unknown") })     // Unparseable name panics // 无法解析的名称 panic
+// iso8601Layout is the time layout of zapcore.ISO8601TimeEncoder
+// iso8601Layout 是 zapcore.ISO8601TimeEncoder 的时间格式
+const iso8601Layout = "2006-01-02T15:04:05.000Z0700"
+
+// writeOneLine logs one INFO line through the encoder, and returns the line and the code position "file:line" where it logs
+// writeOneLine 用这个编码器打一条 INFO 日志，返回这一行和打日志那一处的代码位置 "文件:行号"
+func writeOneLine(t *testing.T, encoder zapcore.Encoder) (string, string) {
+	var buf bytes.Buffer
+	zapLog := zap.New(zapcore.NewCore(encoder, zapcore.AddSync(&buf), zap.DebugLevel), zap.AddCaller())
+	_, _, line, ok := runtime.Caller(0)
+	zapLog.Info("hello", zap.String("k", "v")) // Keep this right below runtime.Caller(0) // 必须紧跟在 runtime.Caller(0) 下一行
+	require.True(t, ok)
+	t.Log(buf.String())
+	return strings.TrimSpace(buf.String()), fmt.Sprintf("zaplogs/zap_logs_test.go:%d", line+1)
 }
 
-func TestNewEncoderUsage(t *testing.T) {
-	encoder := NewEncoder(false)
-	core := zapcore.NewCore(encoder, zapcore.AddSync(os.Stdout), zap.DebugLevel)
-	logger := zap.New(core)
-	logger.Debug("This is a debug message")
-	logger.Info("This is an info message")
-	logger.Warn("This is a warning message")
-	logger.Error("This is an error message")
+func TestNewEncoder_Console(t *testing.T) {
+	line, position := writeOneLine(t, NewEncoder(EncodingConsole))
+	parts := strings.Split(line, "\t") // time, level, code position, message, fields
+	require.Len(t, parts, 5)
+	_, err := time.Parse(iso8601Layout, parts[0])
+	require.NoError(t, err)
+	require.Equal(t, []string{
+		"INFO",
+		position + ":github.com/yylego/zaplog/zaplogs.writeOneLine", // console position ends with the function name
+		"hello",
+		`{"k": "v"}`,
+	}, parts[1:])
 }
 
-func TestNewEncoderDebug(t *testing.T) {
-	encoder := NewEncoder(true)
-	core := zapcore.NewCore(encoder, zapcore.AddSync(os.Stdout), zap.DebugLevel)
-	logger := zap.New(core)
-	logger.Debug("This is a debug message")
-	logger.Info("This is an info message")
-	logger.Warn("This is a warning message")
-	logger.Error("This is an error message")
+func TestNewEncoder_JSON(t *testing.T) {
+	line, position := writeOneLine(t, NewEncoder(EncodingJSON))
+	var item map[string]any
+	require.NoError(t, json.Unmarshal([]byte(line), &item))
+
+	ts, ok := item["ts"].(string)
+	require.True(t, ok)
+	_, err := time.Parse(iso8601Layout, ts)
+	require.NoError(t, err)
+	delete(item, "ts")
+
+	require.Equal(t, map[string]any{
+		"level":  "INFO",
+		"caller": position, // json position is just file:line
+		"msg":    "hello",
+		"k":      "v",
+	}, item)
 }
 
-func TestNewDevelopmentEncoder(t *testing.T) {
-	encoder := NewDevelopmentEncoder()
-	core := zapcore.NewCore(encoder, zapcore.AddSync(os.Stdout), zap.DebugLevel)
-	logger := zap.New(core)
-	logger.Debug("This is a debug message with development encoder")
-	logger.Info("This is an info message with development encoder")
-	logger.Warn("This is a warning message with development encoder")
-	logger.Error("This is an error message with development encoder")
+func TestNewEncoderConfig_Unknown(t *testing.T) {
+	require.Panics(t, func() { NewEncoderConfig("text") })
 }
 
-func TestNewProductionsEncoder(t *testing.T) {
-	encoder := NewProductionsEncoder()
-	core := zapcore.NewCore(encoder, zapcore.AddSync(os.Stdout), zap.DebugLevel)
-	logger := zap.New(core)
-	logger.Debug("This is a debug message with production encoder")
-	logger.Info("This is an info message with production encoder")
-	logger.Warn("This is a warning message with production encoder")
-	logger.Error("This is an error message with production encoder")
+func TestEncoding_Validate(t *testing.T) {
+	require.NoError(t, EncodingConsole.Validate())
+	require.NoError(t, EncodingJSON.Validate())
+	// zap takes a registered encoding too, zaplog defines no appearance of it
+	// zap 还接受注册过的编码，zaplog 没有为它定外观
+	require.Error(t, Encoding("text").Validate())
+}
+
+func TestValidateLevel(t *testing.T) {
+	for _, level := range []zapcore.Level{zapcore.DebugLevel, zapcore.InfoLevel, zapcore.WarnLevel, zapcore.ErrorLevel, zapcore.DPanicLevel, zapcore.PanicLevel, zapcore.FatalLevel} {
+		require.NoError(t, ValidateLevel(level))
+	}
+	// zapcore.Level is an int type, these compile but are not zap levels
+	// zapcore.Level 是整数类型，这些能编译但不是 zap 的级别
+	require.Error(t, ValidateLevel(zapcore.InvalidLevel))
+	require.Error(t, ValidateLevel(zapcore.Level(-5)))
 }
 
 func TestNewCallerEncoderTrimPath(t *testing.T) {

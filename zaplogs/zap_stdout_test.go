@@ -3,22 +3,21 @@ package zaplogs
 import (
 	"testing"
 
-	"go.uber.org/zap"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zapcore"
 )
 
+// TestGetStdoutZapLogger checks the log takes the given level and above
+// TestGetStdoutZapLogger 检查日志只输出给定级别及以上的日志
 func TestGetStdoutZapLogger(t *testing.T) {
-	zapLog := GetStdoutZapLogger(zapcore.DebugLevel)
-	zapLog.Debug("abc")
-	zapLog.Error("abc", zap.String("xyz", "uvw"))
-	zapLog.Info("123")
-	zapLog.Warn("abc")
+	zapLog := GetStdoutZapLogger(zapcore.InfoLevel)
+	require.False(t, zapLog.Core().Enabled(zapcore.DebugLevel))
+	require.True(t, zapLog.Core().Enabled(zapcore.InfoLevel))
+	require.True(t, zapLog.Core().Enabled(zapcore.ErrorLevel))
 }
 
 func TestNewStdoutZapLogger(t *testing.T) {
-	zapLog := NewStdoutZapLogger(false, zapcore.DebugLevel, 0)
-	zapLog.Debug("abc")
-	zapLog.Error("abc", zap.String("xyz", "uvw"))
-	zapLog.Info("123")
-	zapLog.Warn("abc")
+	zapLog := NewStdoutZapLogger(EncodingJSON, false, zapcore.WarnLevel, 0)
+	require.False(t, zapLog.Core().Enabled(zapcore.InfoLevel))
+	require.True(t, zapLog.Core().Enabled(zapcore.WarnLevel))
 }

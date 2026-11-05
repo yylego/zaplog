@@ -28,42 +28,42 @@ func NewZapLogw(sug *zap.SugaredLogger) *ZapLogw {
 
 // Debug logs a message with key-value pairs at debug level
 // Debug 使用键值对在 debug 级别记录消息
-func (l *ZapLogw) Debug(msg string, kvs ...interface{}) {
-	l.sug.Debugw(msg, kvs...)
+func (w *ZapLogw) Debug(msg string, kvs ...any) {
+	w.sug.Debugw(msg, kvs...)
 }
 
 // Info logs a message with key-value pairs at info level
 // Info 使用键值对在 info 级别记录消息
-func (l *ZapLogw) Info(msg string, kvs ...interface{}) {
-	l.sug.Infow(msg, kvs...)
+func (w *ZapLogw) Info(msg string, kvs ...any) {
+	w.sug.Infow(msg, kvs...)
 }
 
 // Error logs a message with key-value pairs at error level
 // Error 使用键值对在 error 级别记录消息
-func (l *ZapLogw) Error(msg string, kvs ...interface{}) {
-	l.sug.Errorw(msg, kvs...)
+func (w *ZapLogw) Error(msg string, kvs ...any) {
+	w.sug.Errorw(msg, kvs...)
 }
 
 // Fatal logs a message with key-value pairs at fatal level then calls os.Exit(1)
 // Fatal 使用键值对在 fatal 级别记录消息然后调用 os.Exit(1)
-func (l *ZapLogw) Fatal(msg string, kvs ...interface{}) {
-	l.sug.Fatalw(msg, kvs...)
+func (w *ZapLogw) Fatal(msg string, kvs ...any) {
+	w.sug.Fatalw(msg, kvs...)
 }
 
 // Panic logs a message with key-value pairs at panic level then panics
 // Panic 使用键值对在 panic 级别记录消息然后 panic
-func (l *ZapLogw) Panic(msg string, kvs ...interface{}) {
-	l.sug.Panicw(msg, kvs...)
+func (w *ZapLogw) Panic(msg string, kvs ...any) {
+	w.sug.Panicw(msg, kvs...)
 }
 
 // Warning logs a message with key-value pairs at warn level (alias)
 // Warning 使用键值对在 warn 级别记录消息 (别名)
-func (l *ZapLogw) Warning(msg string, kvs ...interface{}) {
-	l.sug.Warnw(msg, kvs...)
+func (w *ZapLogw) Warning(msg string, kvs ...any) {
+	w.sug.Warnw(msg, kvs...)
 }
 
 // Warn logs a message with key-value pairs at warn level
 // Warn 使用键值对在 warn 级别记录消息
-func (l *ZapLogw) Warn(msg string, kvs ...interface{}) {
-	l.sug.Warnw(msg, kvs...)
+func (w *ZapLogw) Warn(msg string, kvs ...any) {
+	w.sug.Warnw(msg, kvs...)
 }

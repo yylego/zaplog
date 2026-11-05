@@ -1,4 +1,4 @@
-package sketch1
+package example1
 
 import (
 	"testing"

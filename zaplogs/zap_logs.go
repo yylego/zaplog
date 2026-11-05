@@ -1,8 +1,8 @@
 // Package zaplogs: Zap log functions and encoder configurations
-// Provides level parsing, encoder creation, and custom encoders
+// Provides the encoding type, level checking, encoder creation, and custom encoders
 //
 // zaplogs: Zap 日志函数和编码器配置
-// 提供级别解析、编码器创建和自定义编码器
+// 提供编码类型、级别校验、编码器创建和自定义编码器
 package zaplogs
 
 import (
@@ -15,71 +15,78 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// ParseLevel converts a string level name to zapcore.Level
-// Handles the whole set of zap levels (debug through fatal, case-insensitive); panics on an unknown name
+// Encoding is the line format of a log, the values are those of zap.Config.Encoding
+// zap writes them as plain strings with no constants, so the two constants below just name them
+// zap also accepts encodings registered via zap.RegisterEncoder, zaplog defines the appearance of these two alone
 //
-// ParseLevel 将字符串级别名称转换为 zapcore.Level
-// 支持 zap 全部级别 (debug 到 fatal, 不区分大小写)，未知名称直接 panic
-func ParseLevel(level string) zapcore.Level {
-	parsed, err := zapcore.ParseLevel(level)
-	if err != nil {
-		// Unparseable level names panic with context instead of a silent wrong default
-		// 无法解析的级别名带上下文直接 panic，而非静默降级
-		panic(errors.WithMessagef(err, "cannot parse log level %q", level))
+// Encoding 是日志的行格式，取值就是 zap.Config.Encoding 的值
+// zap 只写成字符串、没有定义常量，下面两个常量只是给它们起名字
+// zap 还接受用 zap.RegisterEncoder 注册的编码，zaplog 只为这两种定了外观
+type Encoding string
+
+const (
+	EncodingConsole Encoding = "console" // Tab-separated text, the code position ends with the function name // Tab 分隔的文本，代码位置末尾带函数名
+	EncodingJSON    Encoding = "json"    // One JSON object each line, keys level, ts, caller, msg // 每行一个 JSON 对象，键是 level、ts、caller、msg
+)
+
+// Validate returns an error when the encoding is not EncodingConsole and not EncodingJSON
+// Validate 在编码既不是 EncodingConsole 也不是 EncodingJSON 时返回错误
+func (e Encoding) Validate() error {
+	switch e {
+	case EncodingConsole, EncodingJSON:
+		return nil
+	default:
+		return errors.Errorf(`unknown encoding %q, zaplog takes "console" and "json"`, string(e))
 	}
-	return parsed
 }
 
-// NewEncoder creates appropriate encoder based on debug mode
-// Development mode uses console encoder, production uses JSON encoder
+// ValidateLevel returns an error when level is not one of zap's levels, DebugLevel through FatalLevel
+// zapcore.Level is an int type, so zapcore.InvalidLevel and zapcore.Level(9) compile but mean nothing
 //
-// NewEncoder 根据调试模式创建合适的编码器
-// 开发模式使用控制台编码器，生产模式使用 JSON 编码器
-func NewEncoder(debug bool) zapcore.Encoder {
-	if debug {
-		return NewDevelopmentEncoder()
+// ValidateLevel 在 level 不是 zap 的级别（DebugLevel 到 FatalLevel）时返回错误
+// zapcore.Level 是整数类型，zapcore.InvalidLevel、zapcore.Level(9) 都能编译，但没有意义
+func ValidateLevel(level zapcore.Level) error {
+	if level < zapcore.DebugLevel || level > zapcore.FatalLevel {
+		return errors.Errorf("unknown level %d, zap has DebugLevel (%d) through FatalLevel (%d)", int8(level), int8(zapcore.DebugLevel), int8(zapcore.FatalLevel))
+	}
+	return nil
+}
+
+// NewEncoderConfig returns the zaplog appearance of one encoding, the single place that decides how a line looks
+// Panics when the encoding fails Validate
+// Both use ISO8601 time and uppercase level, the layout and the code position are not the same:
+//
+//	console: 2026-01-02T15:04:05.000+0800	INFO	demo/main.go:15:main.run	hello	{"k": "v"}
+//	json:    {"level":"INFO","ts":"2026-01-02T15:04:05.000+0800","caller":"demo/main.go:15","msg":"hello","k":"v"}
+//
+// NewEncoderConfig 返回某种编码的 zaplog 外观，日志行长什么样只在这一处决定
+// 编码通不过 Validate 时 panic
+// 两种都用 ISO8601 时间和大写级别，区别在排版和调用位置，见上面的样例
+func NewEncoderConfig(encoding Encoding) zapcore.EncoderConfig {
+	if err := encoding.Validate(); err != nil {
+		panic(err)
+	}
+	var encoderConfig zapcore.EncoderConfig
+	if encoding == EncodingJSON {
+		encoderConfig = zap.NewProductionEncoderConfig()
+		encoderConfig.EncodeCaller = zapcore.ShortCallerEncoder // file:line
 	} else {
-		return NewProductionsEncoder()
+		encoderConfig = zap.NewDevelopmentEncoderConfig()
+		encoderConfig.EncodeCaller = NewCallerEncoderTrimPath() // file:line:function
 	}
-}
-
-// applyCommonEncoderConfig applies the shared zaplog appearance to an EncoderConfig
-// ISO8601 time, uppercase level, and a caller encoder (trimmed path in debug, short path in production)
-// Keeps the two encoders below in sync without writing these settings twice
-//
-// applyCommonEncoderConfig 把 zaplog 统一的外观应用到 EncoderConfig
-// ISO8601 时间、大写级别，以及 caller 编码器（debug 用裁剪路径，生产用短路径）
-// 让下面两个编码器共用这套设置，不用各写一遍
-func applyCommonEncoderConfig(encoderConfig *zapcore.EncoderConfig, debug bool) {
 	encoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
 	encoderConfig.EncodeLevel = zapcore.CapitalLevelEncoder
-	if debug {
-		encoderConfig.EncodeCaller = NewCallerEncoderTrimPath()
-	} else {
-		encoderConfig.EncodeCaller = zapcore.ShortCallerEncoder
+	return encoderConfig
+}
+
+// NewEncoder creates the encoder of one encoding, see NewEncoderConfig
+// NewEncoder 创建某种编码的编码器，见 NewEncoderConfig
+func NewEncoder(encoding Encoding) zapcore.Encoder {
+	encoderConfig := NewEncoderConfig(encoding)
+	if encoding == EncodingJSON {
+		return zapcore.NewJSONEncoder(encoderConfig)
 	}
-}
-
-// NewDevelopmentEncoder creates console encoder with dev-mode settings
-// Uses ISO8601 time format, capital level, and trimmed path
-//
-// NewDevelopmentEncoder 创建具有开发模式设置的控制台编码器
-// 使用 ISO8601 时间格式、大写级别和裁剪路径
-func NewDevelopmentEncoder() zapcore.Encoder {
-	encoderConfig := zap.NewDevelopmentEncoderConfig()
-	applyCommonEncoderConfig(&encoderConfig, true)
 	return zapcore.NewConsoleEncoder(encoderConfig)
-}
-
-// NewProductionsEncoder creates JSON encoder with production settings
-// Uses ISO8601 time format, capital level, and short path
-//
-// NewProductionsEncoder 创建具有生产设置的 JSON 编码器
-// 使用 ISO8601 时间格式、大写级别和短路径
-func NewProductionsEncoder() zapcore.Encoder {
-	encoderConfig := zap.NewProductionEncoderConfig()
-	applyCommonEncoderConfig(&encoderConfig, false)
-	return zapcore.NewJSONEncoder(encoderConfig)
 }
 
 // NewCallerEncoderTrimPath creates encoder with trimmed file path and function name
@@ -105,7 +112,7 @@ func NewCallerEncoderFullPath() func(caller zapcore.EntryCaller, enc zapcore.Pri
 }
 
 // NewLoggerOptionsWithSkip creates log options with stack trace settings
-// Debug mode shows stack trace from warn, production from error
+// Debug mode shows stack trace from warn and makes DPanic panic, production shows stack trace from error, the encoding plays no part here
 //
 // NewLoggerOptionsWithSkip 创建带有堆栈跟踪设置的日志选项
 // 调试模式从 warn 级别显示堆栈跟踪，生产模式从 error 级别显示
@@ -113,7 +120,7 @@ func NewLoggerOptionsWithSkip(debug bool, skipDepth int) []zap.Option {
 	var options = []zap.Option{zap.AddCaller(), zap.AddCallerSkip(skipDepth)}
 
 	if debug {
-		options = append(options, zap.AddStacktrace(zapcore.WarnLevel))
+		options = append(options, zap.AddStacktrace(zapcore.WarnLevel), zap.Development()) // Development makes DPanic panic // Development 让 DPanic 会 panic
 	} else {
 		options = append(options, zap.AddStacktrace(zapcore.ErrorLevel))
 	}

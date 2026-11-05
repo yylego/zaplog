@@ -7,27 +7,31 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// GetStdoutZapLogger creates a log that outputs to stdout with debug mode on
+// GetStdoutZapLogger creates a log that outputs console lines to stdout with debug mode on
 // Handy function with default settings
 //
-// GetStdoutZapLogger 创建输出到 stdout 且启用调试模式的日志实例
+// GetStdoutZapLogger 创建以控制台格式输出到 stdout 且启用调试模式的日志实例
 // 带有默认设置的便捷函数
 func GetStdoutZapLogger(level zapcore.Level) *zap.Logger {
-	return NewStdoutZapLogger(true, level, 0)
+	return NewStdoutZapLogger(EncodingConsole, true, level, 0)
 }
 
 // NewStdoutZapLogger creates a log that outputs to stdout with custom settings
+// encoding is EncodingConsole and EncodingJSON, and decides how each line looks, see NewEncoderConfig
+// debug shows stack trace from warn in place of error, and makes DPanic panic
 // The skipDepth adjusts skip depth, handy when wrapping log in multiple levels
 // Each wrap level should increment skipDepth by 1 to show correct call location
 //
 // NewStdoutZapLogger 创建输出到 stdout 且可自定义设置的日志实例
+// encoding 取 EncodingConsole 或 EncodingJSON，决定每行日志长什么样，见 NewEncoderConfig
+// debug 让调用栈从 warn 级别起显示，而不是从 error 起，并让 DPanic 会 panic
 // skipDepth 调整跳过深度，在多层封装日志时很有用
 // 每层封装应将 skipDepth 增加 1 以显示正确的调用位置
-func NewStdoutZapLogger(debug bool, level zapcore.Level, skipDepth int) *zap.Logger {
+func NewStdoutZapLogger(encoding Encoding, debug bool, level zapcore.Level, skipDepth int) *zap.Logger {
 	writeSyncer := zapcore.AddSync(os.Stdout)
 	cores := make([]zapcore.Core, 0)
 
-	encoder := NewEncoder(debug)
+	encoder := NewEncoder(encoding)
 
 	cores = append(cores, zapcore.NewCore(encoder, writeSyncer, level))
 	tee := zapcore.NewTee(cores...)

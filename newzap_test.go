@@ -3,42 +3,92 @@ package zaplog_test
 import (
 	"testing"
 
-	"github.com/pkg/errors"
+	"github.com/stretchr/testify/require"
 	"github.com/yylego/zaplog"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
-func TestDebug(t *testing.T) {
-	zaplog.LOG.Debug("1", zap.String("a", "0"))
-	zaplog.LOG.Error("1", zap.Error(errors.New("e")))
+// newObservedZap gives a Zap whose logs are captured, so the tests can check what was written
+// newObservedZap 返回一个日志会被捕获的 Zap，测试可以检查写出了什么
+func newObservedZap() (*zaplog.Zap, *observer.ObservedLogs) {
+	core, logs := observer.New(zapcore.DebugLevel)
+	return zaplog.NewZap(zap.New(core, zap.AddCaller())), logs
 }
 
-func TestError(t *testing.T) {
-	zaplog.LOG.Debug("1", zap.String("a", "0"))
-	zaplog.LOG.Error("1", zap.Error(errors.New("e")))
+// TestNewZap checks LOG is the given log, and SUG writes to the same place
+// TestNewZap 检查 LOG 就是传入的日志，SUG 写到同一个地方
+func TestNewZap(t *testing.T) {
+	core, logs := observer.New(zapcore.DebugLevel)
+	zapLog := zap.New(core)
+	zp := zaplog.NewZap(zapLog)
+	require.Same(t, zapLog, zp.LOG)
+
+	zp.SUG.Info("abc")
+	entries := logs.TakeAll()
+	require.Len(t, entries, 1)
+	require.Equal(t, "abc", entries[0].Message)
 }
 
-func TestDebug2(t *testing.T) {
-	zaplog.LOG.Debug("ok", zap.String("A", "aaa"))
-	zaplog.LOG.Debug("ok", zap.String("B", "bbb"))
+// TestZap_LOG checks the structured log writes the message and the fields
+// TestZap_LOG 检查结构化日志写出消息和字段
+func TestZap_LOG(t *testing.T) {
+	zp, logs := newObservedZap()
+	zp.LOG.Debug("hello", zap.String("a", "0"))
+
+	entries := logs.TakeAll()
+	require.Len(t, entries, 1)
+	require.Equal(t, zapcore.DebugLevel, entries[0].Level)
+	require.Equal(t, "hello", entries[0].Message)
+	require.Equal(t, map[string]any{"a": "0"}, entries[0].ContextMap())
 }
 
-func TestDebug3(t *testing.T) {
-	zaplog.LOG.Debug("1")
-	zaplog.LOG.Error("2", zap.Error(errors.New("x")))
+// TestZap_SUG checks the sugared log joins the args into the message, and takes name-value pairs with Debugw
+// TestZap_SUG 检查 sugared 日志把参数拼进消息，用 Debugw 时接收键值对
+func TestZap_SUG(t *testing.T) {
+	zp, logs := newObservedZap()
+	zp.SUG.Debug("abc", 1, 2)
+	zp.SUG.Debugw("xyz", "num", 1024)
+
+	entries := logs.TakeAll()
+	require.Len(t, entries, 2)
+	require.Equal(t, "abc1 2", entries[0].Message) // fmt.Sprint adds a space between two non-strings // fmt.Sprint 只在两个非字符串之间加空格
+	require.Equal(t, "xyz", entries[1].Message)
+	require.Equal(t, map[string]any{"num": int64(1024)}, entries[1].ContextMap())
 }
 
-func TestDebug4(t *testing.T) {
-	zaplog.SUG.Debug("1")
-	zaplog.SUG.Error("2", errors.New("x"))
+// TestNewZapSkip checks a Zap made with NewZapSkip(1) inside a wrapping function reports the code that calls that function, LOG and SUG alike
+// TestNewZapSkip 检查在辅助函数里用 NewZapSkip(1) 创建的 Zap，LOG 和 SUG 报告的都是调用这个辅助函数的代码
+func TestNewZapSkip(t *testing.T) {
+	core, logs := observer.New(zapcore.DebugLevel)
+	zp := zaplog.NewZapSkip(zap.New(core, zap.AddCaller()), 1)
+	logStep := func() {
+		zp.LOG.Info("abc")
+		zp.SUG.Info("xyz")
+	}
+	logStep()
+
+	entries := logs.TakeAll()
+	require.Len(t, entries, 2)
+	for _, item := range entries {
+		require.Equal(t, "github.com/yylego/zaplog_test.TestNewZapSkip", item.Caller.Function)
+	}
 }
 
-func TestDebug5(t *testing.T) {
-	zaplog.SUG.Debug(1, 2, 3, 4, 5, 6)
-	zaplog.SUG.Debugln(1, 2, 3, 4, 5, 6)
-	zaplog.SUG.Debug("1", 2, 3, 4, "5", 6)
-	zaplog.SUG.Debugln("1", 2, 3, 4, "5", 6)
-	zaplog.SUG.Debug()
-	zaplog.SUG.Debug(0)
-	zaplog.SUG.Debug([]int{0, 1, 2, 3, 4})
+// TestMustNewZap checks MustNewZap gives a Zap built from the Config, and panics when the Config fails Validate
+// TestMustNewZap 检查 MustNewZap 返回按 Config 创建的 Zap，配置通不过 Validate 时 panic
+func TestMustNewZap(t *testing.T) {
+	zp := zaplog.MustNewZap(zaplog.NewConfig().WithLevel(zapcore.WarnLevel))
+	require.False(t, zp.LOG.Core().Enabled(zapcore.InfoLevel))
+	require.True(t, zp.SUG.Desugar().Core().Enabled(zapcore.WarnLevel))
+
+	require.Panics(t, func() { zaplog.MustNewZap(zaplog.NewConfig().WithEncoding("text")) })
+}
+
+// TestZap_Close checks Close syncs the log with no error
+// TestZap_Close 检查 Close 刷新日志且不出错
+func TestZap_Close(t *testing.T) {
+	zp, _ := newObservedZap()
+	require.NoError(t, zp.Close())
 }

@@ -1,4 +1,4 @@
-package sketch2
+package example2
 
 import (
 	"testing"
@@ -14,7 +14,7 @@ func TestExample(t *testing.T) {
 	zaplog.SetLog(zap.New(core))
 
 	zaplog.LOG.Debug("abc")
-	t.Log(logs.Len()) // output: 1. Because we set the level to InfoLevel, Debug messages are not in logs.
+	t.Log(logs.Len()) // output: 0. Because we set the level to InfoLevel, Debug messages are not in logs.
 
 	zaplog.LOG.Info("123")
 	t.Log(logs.Len())
