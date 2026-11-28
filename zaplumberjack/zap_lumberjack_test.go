@@ -23,9 +23,9 @@ func TestNewConfig(t *testing.T) {
 	t.Log(string(data))
 	output := `{
 	"filename": "stdout",
-	"max_size": 500,
+	"max_size": 100,
 	"max_backups": 5,
-	"max_age": 3650,
+	"max_age": 30,
 	"compress": false,
 	"level": "debug"
 }`
@@ -38,13 +38,13 @@ func TestNewConfig(t *testing.T) {
 	require.Equal(t, Config{Filename: "logs/app.log", Level: zapcore.InfoLevel}, decoded)
 }
 
-// TestNewZapLumberjackFromConfig checks the Config values reach the lumberjack log, and the log takes the lowest output level
-// TestNewZapLumberjackFromConfig 检查 Config 的各项设置传到了 lumberjack 日志，日志按输出目标里最低的级别生效
+// TestNewZapLumberjackFromConfig checks the Config values reach the lumberjack log, and the log uses the lowest output threshold
+// TestNewZapLumberjackFromConfig 检查 Config 的各项设置能传到 lumberjack 日志，日志按输出目标里最低的级别生效
 func TestNewZapLumberjackFromConfig(t *testing.T) {
 	cfg := NewConfig("logs/app.log", zapcore.InfoLevel)
-	cfg.MaxAge = 30
+	cfg.MaxAge = 7
 	out := NewZapLumberjackFromConfig(cfg)
-	require.Equal(t, &lumberjack.Logger{Filename: "logs/app.log", MaxSize: 500, MaxBackups: 5, MaxAge: 30}, out.Logger)
+	require.Equal(t, &lumberjack.Logger{Filename: "logs/app.log", MaxSize: 100, MaxBackups: 5, MaxAge: 7}, out.Logger)
 	require.Equal(t, zapcore.InfoLevel, out.Level)
 
 	zapLog := NewLogger(NewLoggerConfig(
@@ -55,7 +55,7 @@ func TestNewZapLumberjackFromConfig(t *testing.T) {
 	require.True(t, zapLog.Core().Enabled(zapcore.WarnLevel))
 }
 
-// TestNewZapLumberjack_InvalidLevel checks a level that compiles but is not a zap level stops the startup
+// TestNewZapLumberjack_InvalidLevel checks that an unsupported zapcore.Level value causes a panic during setup
 // TestNewZapLumberjack_InvalidLevel 检查能编译、但不是 zap 级别的值在启动时就 panic
 func TestNewZapLumberjack_InvalidLevel(t *testing.T) {
 	require.Panics(t, func() {
@@ -63,7 +63,7 @@ func TestNewZapLumberjack_InvalidLevel(t *testing.T) {
 	})
 }
 
-// TestNewZapLumberjack checks the file and level are kept, and Close can be called twice
+// TestNewZapLumberjack checks the file and log threshold are kept, and Close can be called twice
 // TestNewZapLumberjack 检查文件和级别原样保存，Close 调用两次也不出错
 func TestNewZapLumberjack(t *testing.T) {
 	rotatingFile := &lumberjack.Logger{Filename: filepath.Join(t.TempDir(), "app.log")}
@@ -139,7 +139,7 @@ func TestLoggerConfig_WithSkip(t *testing.T) {
 	require.Equal(t, fmt.Sprintf("zaplumberjack/zap_lumberjack_test.go:%d", line+1), item["caller"])
 }
 
-// TestGetLogger checks GetLogger writes each output from its own level, with debug mode on
+// TestGetLogger checks GetLogger applies each output's threshold, with debug mode on
 // TestGetLogger 检查 GetLogger 让每个输出目标从各自的级别起写日志，并开启调试模式
 func TestGetLogger(t *testing.T) {
 	temp := t.TempDir()
@@ -158,7 +158,7 @@ func TestGetLogger(t *testing.T) {
 	require.Panics(t, func() { zapLog.DPanic("debug on") })
 }
 
-// TestNewZapTee checks each output gets the logs from its own level
+// TestNewZapTee checks each output gets logs at and above its own threshold
 // TestNewZapTee 检查每个输出目标收到从各自级别起的日志
 func TestNewZapTee(t *testing.T) {
 	temp := t.TempDir()

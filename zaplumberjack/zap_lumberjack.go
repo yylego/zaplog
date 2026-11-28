@@ -22,9 +22,9 @@ import (
 //
 //	{
 //		"filename": "stdout",
-//		"max_size": 500,
+//		"max_size": 100,
 //		"max_backups": 5,
-//		"max_age": 3650,
+//		"max_age": 30,
 //		"compress": false,
 //		"level": "debug"
 //	}
@@ -41,16 +41,18 @@ type Config struct {
 }
 
 // NewConfig creates a new Config with default settings
-// MaxSize 500MB, MaxBackups 5, MaxAge 3650 days (10 years), no compression
+// MaxSize 100MB, MaxBackups 5, MaxAge 30 days, no compression
+// The limits keep log files from growing without bound on a long-running service
 //
 // NewConfig 使用默认设置创建新的 Config
-// MaxSize 500MB, MaxBackups 5, MaxAge 3650 天 (10 年), 不压缩
+// MaxSize 100MB, MaxBackups 5, MaxAge 30 天，不压缩
+// 这组上限让长期运行的服务不会被日志文件占满磁盘
 func NewConfig(filename string, level zapcore.Level) *Config {
 	return &Config{
 		Filename:   filename,
-		MaxSize:    500, // 500MB // 500MB
+		MaxSize:    100, // 100MB // 100MB
 		MaxBackups: 5,
-		MaxAge:     3650, // 10 years // 10 年
+		MaxAge:     30, // 30 days // 30 天
 		Compress:   false,
 		Level:      level,
 	}
@@ -69,14 +71,14 @@ func NewZapLumberjackFromConfig(cfg *Config) *ZapLumberjack {
 	return NewZapLumberjack(rotatingFile, cfg.Level)
 }
 
-// ZapLumberjack wraps lumberjack.Logger with zap log level
-// Combines file rotation with level-based filtering
+// ZapLumberjack combines lumberjack.Logger with a zap log threshold
+// Combines file rotation with filtering against that threshold
 //
 // ZapLumberjack 将 lumberjack.Logger 与 zap 日志级别封装
 // 结合文件轮转和基于级别的过滤
 type ZapLumberjack struct {
-	Logger *lumberjack.Logger // Lumberjack logger instance // Lumberjack 日志实例
-	Level  zapcore.Level      // Minimum log level // 最低日志级别
+	Logger *lumberjack.Logger // Lumberjack log instance // Lumberjack 日志实例
+	Level  zapcore.Level      // Minimum log threshold // 最低日志级别
 }
 
 // NewZapLumberjack creates a new ZapLumberjack instance
@@ -95,7 +97,7 @@ func NewZapLumberjack(rotatingFile *lumberjack.Logger, level zapcore.Level) *Zap
 }
 
 // Close closes the lumberjack log instance
-// Safe to call multiple times, subsequent calls are no-op
+// Repeated invocations are safe; subsequent invocations do nothing
 //
 // Close 关闭 lumberjack 日志实例
 // 可以安全多次调用，后续调用不会有任何效果
@@ -109,7 +111,7 @@ func (cfg *ZapLumberjack) Close() error {
 // LoggerConfig holds the outputs of one log and the settings the outputs share
 // LoggerConfig 保存一个日志的全部输出目标，以及这些输出共用的设置
 type LoggerConfig struct {
-	Outputs  []*ZapLumberjack // Output destinations, each with its own file and level // 输出目标，各自有自己的文件和级别
+	Outputs  []*ZapLumberjack // Output destinations, each with its own file and log threshold // 输出目标，各自有自己的文件和级别
 	Encoding zaplogs.Encoding // zaplogs.EncodingConsole, zaplogs.EncodingJSON, decides how each line looks // zaplogs.EncodingConsole 或 zaplogs.EncodingJSON，决定每行日志长什么样
 	Debug    bool             // true: stack trace from WARN, and DPanic panics; false: stack trace from ERROR // true：从 WARN 起附调用栈，DPanic 会 panic；false：从 ERROR 起附调用栈
 	Skip     int              // Stack skip depth, 0 in most cases // 调用栈跳过深度，通常是 0
@@ -176,10 +178,10 @@ func NewLogger(cfg *LoggerConfig) *zap.Logger {
 }
 
 // NewZapTee creates a Tee Core that outputs to multiple lumberjack logs
-// Enables level-based and paginated logging across multiple destinations
+// Combines outputs with distinct log thresholds and file rotation across multiple destinations
 //
 // NewZapTee 创建输出到多个 lumberjack 日志实例的 Tee Core
-// 实现跨多个目标的基于级别和分页的日志记录
+// 组合多个输出目标，各自按日志级别过滤并支持文件轮转
 func NewZapTee(configs []*ZapLumberjack, encoder zapcore.Encoder) zapcore.Core {
 	cores := make([]zapcore.Core, 0)
 	for _, cfg := range configs {

@@ -11,7 +11,7 @@ import (
 )
 
 // newObservedZap gives a Zap whose logs are captured, so the tests can check what was written
-// newObservedZap 返回一个日志会被捕获的 Zap，测试可以检查写出了什么
+// newObservedZap 返回一个日志会被捕获的 Zap，测试可以检查写出的内容
 func newObservedZap() (*zaplog.Zap, *observer.ObservedLogs) {
 	core, logs := observer.New(zapcore.DebugLevel)
 	return zaplog.NewZap(zap.New(core, zap.AddCaller())), logs

@@ -29,7 +29,7 @@ func TestNewConfig(t *testing.T) {
 }
 
 // TestNewZapConfig checks the Config values reach zap.Config, with sampling off in both debug and production configs
-// TestNewZapConfig 检查 Config 的各项设置传到了 zap.Config，开发和生产两种配置都关掉了采样
+// TestNewZapConfig 检查 Config 的各项设置能传到 zap.Config，开发和生产两种配置都关掉了采样
 func TestNewZapConfig(t *testing.T) {
 	{
 		config := zaplog.NewZapConfig(zaplog.NewConfig())

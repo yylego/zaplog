@@ -86,36 +86,42 @@ func TestValidateLevel(t *testing.T) {
 	require.Error(t, ValidateLevel(zapcore.Level(-5)))
 }
 
-func TestNewCallerEncoderTrimPath(t *testing.T) {
-	encoderFunc := NewCallerEncoderTrimPath()
-	require.NotNil(t, encoderFunc)
-
+// newEncodedLineLog writes console lines with the given code position encoding (zap calls it EncodeCaller), so the tests can read that column
+// newEncodedLineLog 用给定的调用位置编码写控制台格式，测试据此读出调用位置那一列
+func newEncodedLineLog(encodeCaller zapcore.CallerEncoder) (*zap.Logger, *bytes.Buffer) {
 	encConfig := zap.NewDevelopmentEncoderConfig()
-	encConfig.EncodeCaller = encoderFunc
-	enc := zapcore.NewConsoleEncoder(encConfig)
-	core := zapcore.NewCore(enc, zapcore.AddSync(os.Stdout), zap.DebugLevel)
-	logger := zap.New(core, zap.AddCaller())
-
-	logger.Debug("This is a debug message with custom caller encoder")
-	logger.Info("This is an info message with custom caller encoder")
-	logger.Warn("This is a warning message with custom caller encoder")
-	logger.Error("This is an error message with custom caller encoder")
+	encConfig.EncodeCaller = encodeCaller
+	buf := &bytes.Buffer{}
+	core := zapcore.NewCore(zapcore.NewConsoleEncoder(encConfig), zapcore.AddSync(buf), zap.DebugLevel)
+	return zap.New(core, zap.AddCaller()), buf
 }
 
+// TestNewCallerEncoderTrimPath checks the code position column is the trimmed path, the line and the function name
+// TestNewCallerEncoderTrimPath 检查调用位置一列是裁剪后的路径、行号和函数名
+func TestNewCallerEncoderTrimPath(t *testing.T) {
+	zapLog, buf := newEncodedLineLog(NewCallerEncoderTrimPath())
+	_, _, line, ok := runtime.Caller(0)
+	zapLog.Info("message with a trimmed source path")
+	require.True(t, ok)
+
+	columns := strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\t")
+	require.Len(t, columns, 4)
+	require.Equal(t, fmt.Sprintf("zaplogs/zap_logs_test.go:%d:github.com/yylego/zaplog/zaplogs.TestNewCallerEncoderTrimPath", line+1), columns[2])
+	require.Equal(t, "message with a trimmed source path", columns[3])
+}
+
+// TestNewCallerEncoderFullPath checks the code position column is the complete path, the line and the function name
+// TestNewCallerEncoderFullPath 检查调用位置一列是完整路径、行号和函数名
 func TestNewCallerEncoderFullPath(t *testing.T) {
-	encoderFunc := NewCallerEncoderFullPath()
-	require.NotNil(t, encoderFunc)
+	zapLog, buf := newEncodedLineLog(NewCallerEncoderFullPath())
+	_, file, line, ok := runtime.Caller(0)
+	zapLog.Info("message with a complete source path")
+	require.True(t, ok)
 
-	encConfig := zap.NewDevelopmentEncoderConfig()
-	encConfig.EncodeCaller = encoderFunc
-	enc := zapcore.NewConsoleEncoder(encConfig)
-	core := zapcore.NewCore(enc, zapcore.AddSync(os.Stdout), zap.DebugLevel)
-	logger := zap.New(core, zap.AddCaller())
-
-	logger.Debug("This is a debug message with custom caller encoder")
-	logger.Info("This is an info message with custom caller encoder")
-	logger.Warn("This is a warning message with custom caller encoder")
-	logger.Error("This is an error message with custom caller encoder")
+	columns := strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\t")
+	require.Len(t, columns, 4)
+	require.Equal(t, fmt.Sprintf("%s:%d:github.com/yylego/zaplog/zaplogs.TestNewCallerEncoderFullPath", file, line+1), columns[2])
+	require.Equal(t, "message with a complete source path", columns[3])
 }
 
 func TestNewLoggerOptionsWithSkip(t *testing.T) {

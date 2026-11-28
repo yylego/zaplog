@@ -13,7 +13,7 @@ import (
 func TestWithPanicCause(t *testing.T) {
 	core, logs := observer.New(zapcore.DebugLevel)
 	zapLog := zap.New(core)
-	cause := errors.New("disk is full")
+	cause := errors.New("no disk space remains")
 
 	func() {
 		defer func() {
@@ -25,7 +25,7 @@ func TestWithPanicCause(t *testing.T) {
 	}()
 
 	// The PANIC log is written before the panic
-	// PANIC 日志在 panic 之前写出
+	// PANIC 日志在触发 panic 前写出
 	entries := logs.TakeAll()
 	require.Len(t, entries, 1)
 	require.Equal(t, zapcore.PanicLevel, entries[0].Level)

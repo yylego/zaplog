@@ -1,4 +1,4 @@
-// Package utils: Internal functions used by zaplog package
+// Package utils: Support functions used within the zaplog package
 // Provides generic operations and string processing functions
 //
 // utils: zaplog 包使用的内部函数
@@ -8,7 +8,7 @@ package utils
 import "net/url"
 
 // GetValuePointer returns a pointer to the given value
-// Handy when you need a pointer to a constant or temp value
+// Provides a pointer to the argument stored in v, including constants and computed values
 //
 // GetValuePointer 返回给定值的指针
 // 当需要常量或临时值的指针时很有用
@@ -43,7 +43,7 @@ func Zero[T any]() T {
 func PathUnescape(raw string) string {
 	res, err := url.PathUnescape(raw) // Handle non-ASCII characters // 处理非 ASCII 字符
 	if err != nil {
-		return raw // Return original on error // 出错时返回原始值
+		return raw // Return the source string on error // 出错时返回原始值
 	}
 	return res
 }

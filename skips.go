@@ -38,7 +38,7 @@ func NewSkipZaps(zapLog *zap.Logger) *SkipZaps {
 }
 
 // Skip returns a Zap instance with the specified skip depth
-// Uses pre-configured instances (0-4) or creates/caches new ones on-demand
+// Uses pre-configured instances (0-4); remaining instances are created and cached on demand
 //
 // Skip 返回指定跳过深度的 Zap 实例
 // 使用预配置的实例 (0-4) 或按需创建/缓存新实例

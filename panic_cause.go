@@ -11,7 +11,7 @@ import (
 //
 //	zaplog.LOGS.Skip1.WithOptions(zaplog.WithPanicCause(err)).Panic("ERROR", zap.Error(err))
 //
-// WithPanicCause 让 Panic 用 cause 本身 panic，而不是用日志消息，recover() 拿到的就是这个错误
+// WithPanicCause 让 Panic 直接用 cause 触发 panic，而不是用日志消息，recover() 拿到的就是这个错误
 // zap 默认用日志消息字符串 panic，会丢掉引发 panic 的那个错误
 // PANIC 日志照常先写出来，然后才 panic
 func WithPanicCause(cause error) zap.Option {

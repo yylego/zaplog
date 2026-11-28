@@ -1,5 +1,5 @@
-// Package zaplogs: Zap log functions and encoder configurations
-// Provides the encoding type, level checking, encoder creation, and custom encoders
+// Package zaplogs: Zap log functions and encoding configurations
+// Provides the encoding type, validation of log thresholds, encoding setup, and custom encoders
 //
 // zaplogs: Zap 日志函数和编码器配置
 // 提供编码类型、级别校验、编码器创建和自定义编码器
@@ -54,7 +54,7 @@ func ValidateLevel(level zapcore.Level) error {
 
 // NewEncoderConfig returns the zaplog appearance of one encoding, the single place that decides how a line looks
 // Panics when the encoding fails Validate
-// Both use ISO8601 time and uppercase level, the layout and the code position are not the same:
+// Both use ISO8601 timestamps and uppercase names such as INFO, with distinct layouts and code positions:
 //
 //	console: 2026-01-02T15:04:05.000+0800	INFO	demo/main.go:15:main.run	hello	{"k": "v"}
 //	json:    {"level":"INFO","ts":"2026-01-02T15:04:05.000+0800","caller":"demo/main.go:15","msg":"hello","k":"v"}
@@ -79,7 +79,7 @@ func NewEncoderConfig(encoding Encoding) zapcore.EncoderConfig {
 	return encoderConfig
 }
 
-// NewEncoder creates the encoder of one encoding, see NewEncoderConfig
+// NewEncoder creates a zapcore.Encoder with the chosen encoding, see NewEncoderConfig
 // NewEncoder 创建某种编码的编码器，见 NewEncoderConfig
 func NewEncoder(encoding Encoding) zapcore.Encoder {
 	encoderConfig := NewEncoderConfig(encoding)
@@ -89,7 +89,7 @@ func NewEncoder(encoding Encoding) zapcore.Encoder {
 	return zapcore.NewConsoleEncoder(encoderConfig)
 }
 
-// NewCallerEncoderTrimPath creates encoder with trimmed file path and function name
+// NewCallerEncoderTrimPath encodes the trimmed file path and function name
 // Output format: "file.go:line:package.function"
 //
 // NewCallerEncoderTrimPath 创建带有裁剪文件路径和函数名的编码器
@@ -100,7 +100,7 @@ func NewCallerEncoderTrimPath() func(caller zapcore.EntryCaller, enc zapcore.Pri
 	}
 }
 
-// NewCallerEncoderFullPath creates encoder with full file path and function name
+// NewCallerEncoderFullPath encodes the complete file path and function name
 // Output format: "/full/path/file.go:line:package.function"
 //
 // NewCallerEncoderFullPath 创建带有完整文件路径和函数名的编码器

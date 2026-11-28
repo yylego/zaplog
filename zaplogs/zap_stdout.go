@@ -8,7 +8,7 @@ import (
 )
 
 // GetStdoutZapLogger creates a log that outputs console lines to stdout with debug mode on
-// Handy function with default settings
+// Uses default settings to keep setup concise
 //
 // GetStdoutZapLogger 创建以控制台格式输出到 stdout 且启用调试模式的日志实例
 // 带有默认设置的便捷函数
@@ -19,8 +19,8 @@ func GetStdoutZapLogger(level zapcore.Level) *zap.Logger {
 // NewStdoutZapLogger creates a log that outputs to stdout with custom settings
 // encoding is EncodingConsole and EncodingJSON, and decides how each line looks, see NewEncoderConfig
 // debug shows stack trace from warn in place of error, and makes DPanic panic
-// The skipDepth adjusts skip depth, handy when wrapping log in multiple levels
-// Each wrap level should increment skipDepth by 1 to show correct call location
+// The skipDepth sets the count of stack frames to skip when logging through nested functions
+// Add 1 to skipDepth with each added frame so the log points to the invoking code
 //
 // NewStdoutZapLogger 创建输出到 stdout 且可自定义设置的日志实例
 // encoding 取 EncodingConsole 或 EncodingJSON，决定每行日志长什么样，见 NewEncoderConfig

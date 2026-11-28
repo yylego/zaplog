@@ -87,6 +87,13 @@ func main() {
 
 ⬆️ **Source:** [Source](internal/demos/demo2x/main.go)
 
+To route `zaplog.LOG`, `zap.L()` and `slog.Default()` to the same log, use `ReplaceGlobals` at startup, before deriving sub logs. Instances derived before it runs keep the old log. Go's `slog.SetDefault` also routes standard `log.Print` output to this log. The returned function restores these defaults, including the standard log output and flags:
+
+```go
+restore := zaplog.ReplaceGlobals(zaplog.MustNewLog(cfg))
+defer restore()
+```
+
 ### Stack Skip in Wrapping Functions
 
 A wrapping function that logs on behalf of the code that calls it uses `zaplog.LOGS.Skip1`, so the log points at the line that calls that function:
@@ -137,7 +144,7 @@ stdOutput := zaplumberjack.NewZapLumberjackFromConfig(zaplumberjack.NewConfig("s
 zaplog.SetLog(zaplumberjack.GetLogger([]*zaplumberjack.ZapLumberjack{fileOutput, stdOutput}))
 ```
 
-With the default settings the file rotates at 500 MB and keeps 5 old files, see `zaplumberjack.NewConfig`.
+With the default settings the file rotates at 100 MB and keeps up to 5 old files, each kept 30 days at most, see `zaplumberjack.NewConfig`.
 
 `GetLogger` writes console lines. To write JSON lines, build the log from `NewLoggerConfig`:
 
@@ -145,12 +152,57 @@ With the default settings the file rotates at 500 MB and keeps 5 old files, see 
 zapLog := zaplumberjack.NewLogger(zaplumberjack.NewLoggerConfig(fileOutput, stdOutput).WithEncoding(zaplogs.EncodingJSON).WithDebug(false))
 ```
 
+### Logs at Startup
+
+This example chooses three outputs: stdout, a file reset on each run, and a file that keeps past logs. Paths and truncation belong to the application. Run it inside `internal/demos/demo4x`, and `log-newest.log` and `log-oldest.log` are created where it runs:
+
+```go
+package main
+
+import (
+	"log/slog"
+	"os"
+
+	"github.com/yylego/zaplog"
+	"github.com/yylego/zaplog/zaplumberjack"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+)
+
+func main() {
+	newestPath := "log-newest.log"
+	oldestPath := "log-oldest.log"
+	// Keep past logs in log-oldest.log; log-newest.log starts fresh on each run.
+	if err := os.Truncate(newestPath, 0); err != nil && !os.IsNotExist(err) {
+		panic(err)
+	}
+	var outputs []*zaplumberjack.ZapLumberjack
+	for _, path := range []string{"stdout", newestPath, oldestPath} {
+		output := zaplumberjack.NewZapLumberjackFromConfig(zaplumberjack.NewConfig(path, zapcore.DebugLevel))
+		outputs = append(outputs, output)
+		defer func() {
+			if err := output.Close(); err != nil {
+				panic(err)
+			}
+		}()
+	}
+	restore := zaplog.ReplaceGlobals(zaplumberjack.GetLogger(outputs))
+	defer restore()
+
+	zaplog.LOG.Info("zaplog route", zap.String("source", "zaplog"))
+	zap.L().Info("zap route", zap.String("source", "zap"))
+	slog.Info("slog route", slog.String("source", "slog"))
+}
+```
+
+⬆️ **Source:** [Source](internal/demos/demo4x/main.go)
+
 ## Output Format
 
-Two settings, each with its own job:
+These settings have distinct roles:
 
-- `Encoding` decides how each line looks: `zaplogs.EncodingConsole` (`"console"`) and `zaplogs.EncodingJSON` (`"json"`). The values are those of zap's own `zap.Config.Encoding`; zap has no constants, so zaplogs names them. Each value past these two comes back as an error, the encodings registered into zap included, since zaplog defines the appearance of these two alone.
-- `Level` takes zap's own `zapcore.Level`. Being an int type, `zapcore.InvalidLevel` and the like compile too, and these come back as an error.
+- `Encoding` decides how each line looks: `zaplogs.EncodingConsole` (`"console"`) and `zaplogs.EncodingJSON` (`"json"`). The values are those of zap's own `zap.Config.Encoding`; zap has no constants, so zaplogs names them. `Config.Validate` and `NewZapLog` return errors on unsupported encodings, including those registered into zap. Direct calls to `zaplogs.NewEncoder` with such values panic.
+- `Level` takes zap's own `zapcore.Level`. Values such as `zapcore.InvalidLevel` compile, but `Config.Validate` and `NewZapLog` reject them with an error; `zaplumberjack.NewZapLumberjack` panics on invalid levels.
 - `Debug` switches development mode and leaves the line format alone.
 
 The same `LOG.Info("hello", zap.String("k", "v"))` in each encoding:
@@ -182,7 +234,7 @@ zaplog.LOG.Error("Error message", zap.Error(errors.New("error")))
 
 ### 2. **Logging Multiple Key-Value Pairs**
 
-Log multiple fields in a single log statement by passing multiple key-value pairs:
+Pass multiple key-value pairs to include multiple fields in one log statement:
 
 ```go
 zaplog.LOG.Debug("Debug message", zap.String("key1", "value1"), zap.Int("key2", 2))

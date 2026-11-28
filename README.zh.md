@@ -87,6 +87,13 @@ func main() {
 
 ⬆️ **源码:** [源码](internal/demos/demo2x/main.go)
 
+要让 `zaplog.LOG`、`zap.L()` 和 `slog.Default()` 共用日志，在启动时、派生子日志前调用 `ReplaceGlobals`。已有派生实例不会迁移。Go 的 `slog.SetDefault` 还会让标准库 `log.Print` 输出走这个日志。返回的函数恢复这些默认值，包括标准日志的输出和 flags：
+
+```go
+restore := zaplog.ReplaceGlobals(zaplog.MustNewLog(cfg))
+defer restore()
+```
+
 ### 在封装函数里跳过调用栈
 
 替调用方打日志的封装函数用 `zaplog.LOGS.Skip1`，日志就指向调用这个封装函数的那一行：
@@ -120,7 +127,7 @@ func logStep(step string) {
 
 ### 用错误本身 panic
 
-zap 用日志消息字符串 panic，`recover()` 拿到的是 `"ERROR"`，原来的错误就丢了。加上 `WithPanicCause` 就用错误本身 panic，PANIC 日志照样先写出来：
+zap 用日志消息字符串 panic，`recover()` 拿到的是 `"ERROR"`，原来的错误随之丢失。加上 `WithPanicCause` 就用错误本身 panic，PANIC 日志照样先写出来：
 
 ```go
 zaplog.LOGS.Skip1.WithOptions(zaplog.WithPanicCause(err)).Panic("ERROR", zap.Error(err))
@@ -137,7 +144,7 @@ stdOutput := zaplumberjack.NewZapLumberjackFromConfig(zaplumberjack.NewConfig("s
 zaplog.SetLog(zaplumberjack.GetLogger([]*zaplumberjack.ZapLumberjack{fileOutput, stdOutput}))
 ```
 
-文件默认到 500 MB 切分一次，保留 5 个旧文件，见 `zaplumberjack.NewConfig`。
+文件默认到 100 MB 切分一次，最多保留 5 个旧文件，旧文件保留期为 30 天，见 `zaplumberjack.NewConfig`。
 
 `GetLogger` 写的是控制台格式。要写 JSON，用 `NewLoggerConfig` 创建：
 
@@ -145,12 +152,57 @@ zaplog.SetLog(zaplumberjack.GetLogger([]*zaplumberjack.ZapLumberjack{fileOutput,
 zapLog := zaplumberjack.NewLogger(zaplumberjack.NewLoggerConfig(fileOutput, stdOutput).WithEncoding(zaplogs.EncodingJSON).WithDebug(false))
 ```
 
+### 启动日志
+
+示例选择三个输出目标：stdout、每次运行清空的文件、保留历史日志的文件。路径和清空策略由应用决定。请在 `internal/demos/demo4x` 目录运行：相对路径 `log-newest.log` 和 `log-oldest.log` 指向进程当前工作目录：
+
+```go
+package main
+
+import (
+	"log/slog"
+	"os"
+
+	"github.com/yylego/zaplog"
+	"github.com/yylego/zaplog/zaplumberjack"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+)
+
+func main() {
+	newestPath := "log-newest.log"
+	oldestPath := "log-oldest.log"
+	// log-oldest.log 保留历史日志，log-newest.log 每次运行重新开始。
+	if err := os.Truncate(newestPath, 0); err != nil && !os.IsNotExist(err) {
+		panic(err)
+	}
+	var outputs []*zaplumberjack.ZapLumberjack
+	for _, path := range []string{"stdout", newestPath, oldestPath} {
+		output := zaplumberjack.NewZapLumberjackFromConfig(zaplumberjack.NewConfig(path, zapcore.DebugLevel))
+		outputs = append(outputs, output)
+		defer func() {
+			if err := output.Close(); err != nil {
+				panic(err)
+			}
+		}()
+	}
+	restore := zaplog.ReplaceGlobals(zaplumberjack.GetLogger(outputs))
+	defer restore()
+
+	zaplog.LOG.Info("zaplog route", zap.String("source", "zaplog"))
+	zap.L().Info("zap route", zap.String("source", "zap"))
+	slog.Info("slog route", slog.String("source", "slog"))
+}
+```
+
+⬆️ **源码:** [源码](internal/demos/demo4x/main.go)
+
 ## 输出格式
 
-两个设置各管一件事：
+这些设置各有职责：
 
-- `Encoding` 决定每行日志长什么样：`zaplogs.EncodingConsole`（`"console"`）或 `zaplogs.EncodingJSON`（`"json"`）。取值就是 zap 自己的 `zap.Config.Encoding`，zap 没有定义常量，zaplogs 给它们起了名字。其他值一律返回错误，包括注册进 zap 的第三方编码，因为 zaplog 只为这两种定了外观。
-- `Level` 用 zap 自己的 `zapcore.Level`。它是整数类型，`zapcore.InvalidLevel` 这类值也能编译，这些同样返回错误。
+- `Encoding` 决定每行日志长什么样：`zaplogs.EncodingConsole`（`"console"`）或 `zaplogs.EncodingJSON`（`"json"`）。取值就是 zap 自己的 `zap.Config.Encoding`，zap 没有定义常量，zaplogs 给它们起了名字。`Config.Validate` 和 `NewZapLog` 对不支持的编码返回错误，包括注册进 zap 的编码；直接用这些值调用 `zaplogs.NewEncoder` 则会 panic。
+- `Level` 用 zap 自己的 `zapcore.Level`。`zapcore.InvalidLevel` 这类值能编译，但 `Config.Validate` 和 `NewZapLog` 会返回错误；`zaplumberjack.NewZapLumberjack` 遇到无效级别时会 panic。
 - `Debug` 决定开发模式的行为，不影响日志格式。
 
 同一句 `LOG.Info("hello", zap.String("k", "v"))` 在两种格式下：
@@ -165,7 +217,7 @@ json:    {"level":"INFO","ts":"2026-01-02T15:04:05.000+0800","caller":"demo/main
 | `Encoding` | Tab 分隔的文本，调用位置带函数名      | 每行一个 JSON 对象，键是 `level` `ts` `caller` `msg` |
 | `Debug`    | 从 WARN 起附调用栈，`DPanic` 会 panic | 从 ERROR 起附调用栈，`DPanic` 只打日志               |
 
-两种模式都保留每一条日志：zaplog 关掉了 zap 的采样，否则每秒超过 100 条的重复日志会被丢掉。
+两种模式都保留每一条日志：zaplog 关闭 zap 的采样，否则每秒超过 100 条的重复日志会被丢掉。
 
 默认值：`zaplog.LOG`、`zaplog.NewConfig()`、`zaplumberjack.GetLogger`、`zaplumberjack.NewLoggerConfig` 都是控制台格式、开启 `Debug`。
 

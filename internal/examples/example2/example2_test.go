@@ -14,7 +14,7 @@ func TestExample(t *testing.T) {
 	zaplog.SetLog(zap.New(core))
 
 	zaplog.LOG.Debug("abc")
-	t.Log(logs.Len()) // output: 0. Because we set the level to InfoLevel, Debug messages are not in logs.
+	t.Log(logs.Len()) // output: 0. The InfoLevel threshold excludes Debug messages.
 
 	zaplog.LOG.Info("123")
 	t.Log(logs.Len())

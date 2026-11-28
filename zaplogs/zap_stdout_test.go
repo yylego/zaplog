@@ -7,7 +7,7 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// TestGetStdoutZapLogger checks the log takes the given level and above
+// TestGetStdoutZapLogger checks the log accepts messages at and above the given threshold
 // TestGetStdoutZapLogger 检查日志只输出给定级别及以上的日志
 func TestGetStdoutZapLogger(t *testing.T) {
 	zapLog := GetStdoutZapLogger(zapcore.InfoLevel)

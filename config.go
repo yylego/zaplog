@@ -22,7 +22,7 @@ type Config struct {
 }
 
 // NewConfig creates a new Config with default development settings
-// Returns config with console encoding, debug mode enabled, DEBUG level, and stdout output
+// Returns config with console encoding, debug mode enabled, a DEBUG threshold, and stdout output
 //
 // NewConfig 使用默认开发设置创建新的 Config
 // 返回控制台格式、启用调试模式、DEBUG 级别和 stdout 输出的配置
@@ -50,7 +50,7 @@ func (c *Config) WithDebug(debug bool) *Config {
 	return c
 }
 
-// WithLevel sets the log level, such as zapcore.InfoLevel
+// WithLevel sets the log threshold, such as zapcore.InfoLevel
 // WithLevel 设置日志级别，例如 zapcore.InfoLevel
 func (c *Config) WithLevel(level zapcore.Level) *Config {
 	c.Level = level
@@ -94,10 +94,10 @@ func (c *Config) AddOutputPaths(paths ...string) *Config {
 // 这两个类型的任何值都能编译，但只有一部分在这里有意义，见 zaplogs.Encoding 和 zaplogs.ValidateLevel
 func (c *Config) Validate() error {
 	if err := c.Encoding.Validate(); err != nil {
-		return errors.WithMessage(err, "wrong encoding")
+		return errors.WithMessage(err, "invalid Encoding value")
 	}
 	if err := zaplogs.ValidateLevel(c.Level); err != nil {
-		return errors.WithMessage(err, "wrong level")
+		return errors.WithMessage(err, "invalid Level value")
 	}
 	return nil
 }
@@ -144,7 +144,7 @@ func MustNewLog(cfg *Config) *zap.Logger {
 // Sampling is off in both, so no log gets dropped
 // Panics when the config fails Validate, NewZapLog returns that as an error in place
 //
-// NewZapConfig 根据 Config 创建 zap.Config，Skip 在 NewZapLog 里作为构建选项加入
+// NewZapConfig 根据 Config 创建 zap.Config，Skip 由 NewZapLog 作为构建选项设置
 // Encoding 决定每行日志长什么样，见 zaplogs.NewEncoderConfig
 // Debug 选 zap 的开发配置（从 WARN 起附调用栈、DPanic 会 panic），否则选生产配置
 // 两种都关掉采样，不丢任何一条日志

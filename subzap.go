@@ -12,7 +12,7 @@ func (T *Zap) SubLog(field zap.Field, fields ...zap.Field) *zap.Logger {
 }
 
 // NewLog creates a sub-log with a string key-value as context
-// Handy method when adding simple string field context
+// Adds string field context without constructing a zap.Field
 //
 // NewLog 使用字符串键值作为上下文创建子日志实例
 // 添加简单字符串字段上下文时的便捷方法
@@ -30,7 +30,7 @@ func (T *Zap) SubZap(field zap.Field, fields ...zap.Field) *Zap {
 }
 
 // NewZap creates a sub-Zap instance with a string key-value as context
-// Handy method when adding simple string field context
+// Adds string field context to the new Zap without constructing a zap.Field
 //
 // NewZap 使用字符串键值作为上下文创建子 Zap 实例
 // 添加简单字符串字段上下文时的便捷方法
