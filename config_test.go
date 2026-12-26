@@ -49,14 +49,13 @@ func TestNewZapConfig(t *testing.T) {
 	}
 }
 
-// TestConfig_SetOutputPaths checks the paths replace the old ones without repeats, and no paths means stdout
-// TestConfig_SetOutputPaths 检查新路径替换旧路径并去重，不传路径时用 stdout
+// TestConfig_SetOutputPaths checks the paths replace the old ones without repeats, and a blank list does not pass Validate
+// TestConfig_SetOutputPaths 检查新路径替换旧路径并去重，空列表通不过 Validate
 func TestConfig_SetOutputPaths(t *testing.T) {
 	cfg := zaplog.NewConfig().SetOutputPaths([]string{"logs/a.log", "logs/b.log", "logs/a.log"})
 	require.Equal(t, []string{"logs/a.log", "logs/b.log"}, cfg.OutputPaths)
 
-	cfg.SetOutputPaths([]string{})
-	require.Equal(t, []string{"stdout"}, cfg.OutputPaths)
+	require.Error(t, cfg.SetOutputPaths([]string{}).Validate())
 }
 
 func TestConfig_AddOutputPaths(t *testing.T) {
@@ -172,6 +171,7 @@ func TestConfig_Validate(t *testing.T) {
 	require.NoError(t, zaplog.NewConfig().Validate())
 	require.Error(t, zaplog.NewConfig().WithEncoding("text").Validate())
 	require.Error(t, zaplog.NewConfig().WithLevel(zapcore.InvalidLevel).Validate())
+	require.Error(t, zaplog.NewConfig().WithSkip(-1).Validate())
 }
 
 // TestNewZapLog_Validate checks NewZapLog returns the Validate error in place of a log

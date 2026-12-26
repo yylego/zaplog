@@ -1,7 +1,11 @@
 package zaplog
 
 import (
+	"io/fs"
+	"os"
+
 	"github.com/pkg/errors"
+	"go.uber.org/multierr"
 	"go.uber.org/zap"
 )
 
@@ -42,18 +46,22 @@ func NewZapSkip(zapLog *zap.Logger, skipDepth int) *Zap {
 // MustNewZap 从 Config 创建新的 Zap 实例，出错时 panic
 // 在日志实例创建必须成功时使用
 func MustNewZap(cfg *Config) *Zap {
-	zapLog, err := NewZapLog(cfg)
-	if err != nil {
-		panic(errors.Wrap(err, "ERROR WHEN NEW ZAP LOG"))
-	}
-	return NewZap(zapLog)
+	return NewZap(MustNewLog(cfg))
 }
 
-// Close flushes any buffered log entries
-// Returns error if sync fails
+// Close flushes the buffered log entries, and returns the cause when that fails
+// Failures on the standard streams are left out: terminals and pipes do not support sync, and the lines are written there at once
 //
-// Close 刷新所有缓冲的日志条目
-// 如果同步失败则返回错误
+// Close 刷新所有缓冲的日志条目，失败时返回错误
+// stdout 和 stderr 上的失败不算：终端和管道不支持 sync，日志在写的时候就已经送出去
 func (T *Zap) Close() error {
-	return T.LOG.Sync()
+	var causes []error
+	for _, cause := range multierr.Errors(T.LOG.Sync()) {
+		var pathCause *fs.PathError
+		if errors.As(cause, &pathCause) && (pathCause.Path == os.Stdout.Name() || pathCause.Path == os.Stderr.Name()) {
+			continue
+		}
+		causes = append(causes, cause)
+	}
+	return multierr.Combine(causes...)
 }

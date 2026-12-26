@@ -127,10 +127,10 @@ func logStep(step string) {
 
 ### Panic with the Error Itself
 
-zap panics with the log message string, so `recover()` gets `"ERROR"` and the error is gone. Add `WithPanicCause` to panic with the error itself, and the PANIC log comes out first as before:
+zap panics with the log message string, so `recover()` gets `"write config"` and the error is gone. Add `WithPanicCause` to panic with the error itself, and the PANIC log comes out first as before:
 
 ```go
-zaplog.LOGS.Skip1.WithOptions(zaplog.WithPanicCause(err)).Panic("ERROR", zap.Error(err))
+zaplog.LOGS.Skip1.WithOptions(zaplog.WithPanicCause(err)).Panic("write config", zap.Error(err))
 ```
 
 ### Log File Rotation (`zaplumberjack`)
@@ -202,7 +202,7 @@ func main() {
 These settings have distinct roles:
 
 - `Encoding` decides how each line looks: `zaplogs.EncodingConsole` (`"console"`) and `zaplogs.EncodingJSON` (`"json"`). The values are those of zap's own `zap.Config.Encoding`; zap has no constants, so zaplogs names them. `Config.Validate` and `NewZapLog` return errors on unsupported encodings, including those registered into zap. Direct calls to `zaplogs.NewEncoder` with such values panic.
-- `Level` takes zap's own `zapcore.Level`. Values such as `zapcore.InvalidLevel` compile, but `Config.Validate` and `NewZapLog` reject them with an error; `zaplumberjack.NewZapLumberjack` panics on invalid levels.
+- `Level` takes zap's own `zapcore.Level`. Values such as `zapcore.InvalidLevel` compile, but `Config.Validate` and `NewZapLog` reject them with an error; `zaplumberjack.NewZapLumberjack` panics on invalid levels. Configs with no output path, with no file name, and with a negative `Skip` are rejected as well.
 - `Debug` switches development mode and leaves the line format alone.
 
 The same `LOG.Info("hello", zap.String("k", "v"))` in each encoding:
@@ -243,11 +243,11 @@ zaplog.LOG.Error("Error message", zap.Int("key1", 1), zap.Error(errors.New("erro
 
 ### 3. **Using `SugaredLogger`**
 
-Use `zaplog.SUG` to make simple logs, which supports variadic arguments:
+Use `zaplog.SUG` to make simple logs. The methods ending with `w` take key-value pairs, and the ones ending with `f` take a format:
 
 ```go
-zaplog.SUG.Debug("Simplified log", "key1", "value1", "key2", 2)
-zaplog.SUG.Error("Simplified error", errors.New("error"))
+zaplog.SUG.Debugw("Simplified log", "key1", "value1", "key2", 2)
+zaplog.SUG.Errorf("Simplified error: %v", errors.New("error"))
 ```
 
 ### 4. **Creating Sub-Loggers (SubZap)**
@@ -259,7 +259,7 @@ Create sub-loggers with default fields to add extra context, making logs more in
 ```go
 zp := zaplog.LOGGER.SubZap(zap.String("module", "abc"), zap.String("key", "value"))
 zp.LOG.Debug("Sub-log message", zap.Int("a", 1))
-zp.SUG.Error("Simplified sub-log error", 1, 2, 3)
+zp.SUG.Errorw("Simplified sub-log error", "code", 1)
 ```
 
 #### SubLogger Creation with `NewZap`:
@@ -271,11 +271,11 @@ zp.LOG.Debug("Sub-log message 2", zap.Int("a", 2))
 
 ### 5. **Handling Multiple Arguments in Sugared Logger**
 
-With `SugaredLogger`, you can pass various argument types, including arrays and slices:
+With `SugaredLogger`, you can pass various argument types, including arrays and slices. The methods ending with `ln` put a space between each two arguments; `Debug` and the like add no space next to a string, so `Debug("abc", 1)` prints `abc1`:
 
 ```go
-zaplog.SUG.Debug("Debug message", 1, 2, 3)
-zaplog.SUG.Debug([]int{0, 1, 2})
+zaplog.SUG.Debugln("Debug message", 1, 2, 3)
+zaplog.SUG.Debugln([]int{0, 1, 2})
 ```
 
 ---
@@ -313,11 +313,11 @@ New code contributions, follow this process:
 2. **Clone**: Clone the forked project (`git clone https://github.com/yourname/repo-name.git`).
 3. **Navigate**: Navigate to the cloned project (`cd repo-name`)
 4. **Branch**: Create a feature branch (`git checkout -b feature/xxx`).
-5. **Code**: Implement the changes with comprehensive tests
+5. **Code**: Implement the changes, with tests on the main use cases
 6. **Testing**: (Golang project) Ensure tests pass (`go test ./...`) and follow Go code style conventions
 7. **Documentation**: Update documentation to support client-facing changes
 8. **Stage**: Stage changes (`git add .`)
-9. **Commit**: Commit changes (`git commit -m "Add feature xxx"`) ensuring backward compatible code
+9. **Commit**: Commit changes (`git commit -m "Add feature xxx"`)
 10. **Push**: Push to the branch (`git push origin feature/xxx`).
 11. **PR**: Open a merge request on GitHub (on the GitHub webpage) with detailed description.
 

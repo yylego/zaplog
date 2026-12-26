@@ -32,10 +32,10 @@ import (
 // Config 表示支持 JSON 的 lumberjack 配置
 // 默认 JSON 配置示例见上
 type Config struct {
-	Filename   string        `json:"filename"`    // Log file path, else stdout and stderr // 日志文件路径或 stdout/stderr
-	MaxSize    int           `json:"max_size"`    // Max size in megabytes before rotation // 轮转前的最大大小 (MB)
-	MaxBackups int           `json:"max_backups"` // Max count of old log files to retain // 保留的旧日志文件最大数量
-	MaxAge     int           `json:"max_age"`     // Max days to retain old log files // 保留旧日志文件的最大天数
+	Filename   string        `json:"filename"`    // Log file path, "stdout" and "stderr" name the standard streams // 日志文件路径，"stdout" 和 "stderr" 表示标准输出和标准错误
+	MaxSize    int           `json:"max_size"`    // Max size in megabytes before rotation, 0 means 100 // 轮转前的最大大小 (MB)，0 表示 100
+	MaxBackups int           `json:"max_backups"` // Max count of old log files to retain, 0 means no limit // 保留的旧日志文件最大数量，0 表示不限
+	MaxAge     int           `json:"max_age"`     // Max days to retain old log files, 0 means no limit // 保留旧日志文件的最大天数，0 表示不限
 	Compress   bool          `json:"compress"`    // Compress the rotated files // 是否压缩轮转的文件
 	Level      zapcore.Level `json:"level"`       // zap's own level type, JSON takes the text form such as "debug" // zap 自己的级别类型，JSON 里写文字形式，例如 "debug"
 }
@@ -83,10 +83,15 @@ type ZapLumberjack struct {
 
 // NewZapLumberjack creates a new ZapLumberjack instance
 // Panics when level is not one of zap's levels, see zaplogs.ValidateLevel
+// Panics when Filename is blank too, since lumberjack would then write into os.TempDir()
 //
 // NewZapLumberjack 创建新的 ZapLumberjack 实例
 // level 不是 zap 的级别时 panic，见 zaplogs.ValidateLevel
+// Filename 是空串时同样 panic，否则 lumberjack 会写进系统的临时目录
 func NewZapLumberjack(rotatingFile *lumberjack.Logger, level zapcore.Level) *ZapLumberjack {
+	if rotatingFile.Filename == "" {
+		panic(errors.New("new zap lumberjack is wrong: no Filename given"))
+	}
 	if err := zaplogs.ValidateLevel(level); err != nil {
 		panic(errors.WithMessage(err, "new zap lumberjack is wrong"))
 	}
@@ -166,7 +171,10 @@ func GetLogger(configs []*ZapLumberjack) *zap.Logger {
 }
 
 // NewLogger creates a log from LoggerConfig
+// Panics when Outputs is blank, when Encoding is not one zaplog takes, and when Skip is negative
+//
 // NewLogger 根据 LoggerConfig 创建日志实例
+// 没有 Outputs、Encoding 不是 zaplog 接受的取值、Skip 为负数时 panic
 func NewLogger(cfg *LoggerConfig) *zap.Logger {
 	if len(cfg.Outputs) == 0 {
 		panic(errors.New("no outputs given, need at least one"))
@@ -187,9 +195,9 @@ func NewZapTee(configs []*ZapLumberjack, encoder zapcore.Encoder) zapcore.Core {
 	for _, cfg := range configs {
 		switch cfg.Logger.Filename {
 		case "stdout":
-			cores = append(cores, zapcore.NewCore(encoder, os.Stdout, cfg.Level))
+			cores = append(cores, zapcore.NewCore(encoder, zapcore.Lock(os.Stdout), cfg.Level))
 		case "stderr":
-			cores = append(cores, zapcore.NewCore(encoder, os.Stderr, cfg.Level))
+			cores = append(cores, zapcore.NewCore(encoder, zapcore.Lock(os.Stderr), cfg.Level))
 		default:
 			cores = append(cores, zapcore.NewCore(encoder, zapcore.AddSync(cfg.Logger), cfg.Level))
 		}

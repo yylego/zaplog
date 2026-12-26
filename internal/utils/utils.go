@@ -16,25 +16,6 @@ func GetValuePointer[T any](v T) *T {
 	return &v
 }
 
-// GetPointerValue returns the value that the pointer references
-// Returns zero value if pointer is nil
-//
-// GetPointerValue 返回指针引用的值
-// 如果指针为 nil 则返回零值
-func GetPointerValue[T any](v *T) T {
-	if v != nil {
-		return *v
-	}
-	return Zero[T]()
-}
-
-// Zero returns the zero value of type T
-// Zero 返回类型 T 的零值
-func Zero[T any]() T {
-	var zero T
-	return zero
-}
-
 // PathUnescape decodes URL path-encoded string
 // Returns source string if decoding fails
 //

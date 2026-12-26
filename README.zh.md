@@ -127,10 +127,10 @@ func logStep(step string) {
 
 ### 用错误本身 panic
 
-zap 用日志消息字符串 panic，`recover()` 拿到的是 `"ERROR"`，原来的错误随之丢失。加上 `WithPanicCause` 就用错误本身 panic，PANIC 日志照样先写出来：
+zap 用日志消息字符串 panic，`recover()` 拿到的是 `"write config"`，原来的错误随之丢失。加上 `WithPanicCause` 就用错误本身 panic，PANIC 日志照样先写出来：
 
 ```go
-zaplog.LOGS.Skip1.WithOptions(zaplog.WithPanicCause(err)).Panic("ERROR", zap.Error(err))
+zaplog.LOGS.Skip1.WithOptions(zaplog.WithPanicCause(err)).Panic("write config", zap.Error(err))
 ```
 
 ### 日志文件轮转（`zaplumberjack`）
@@ -154,7 +154,7 @@ zapLog := zaplumberjack.NewLogger(zaplumberjack.NewLoggerConfig(fileOutput, stdO
 
 ### 启动日志
 
-示例选择三个输出目标：stdout、每次运行清空的文件、保留历史日志的文件。路径和清空策略由应用决定。请在 `internal/demos/demo4x` 目录运行：相对路径 `log-newest.log` 和 `log-oldest.log` 指向进程当前工作目录：
+示例选择三个输出目标：stdout、每次运行清空的文件、保留历史日志的文件。路径和清空策略由应用决定。请在 `internal/demos/demo4x` 目录运行，`log-newest.log` 和 `log-oldest.log` 会建在运行时所在的目录：
 
 ```go
 package main
@@ -202,7 +202,7 @@ func main() {
 这些设置各有职责：
 
 - `Encoding` 决定每行日志长什么样：`zaplogs.EncodingConsole`（`"console"`）或 `zaplogs.EncodingJSON`（`"json"`）。取值就是 zap 自己的 `zap.Config.Encoding`，zap 没有定义常量，zaplogs 给它们起了名字。`Config.Validate` 和 `NewZapLog` 对不支持的编码返回错误，包括注册进 zap 的编码；直接用这些值调用 `zaplogs.NewEncoder` 则会 panic。
-- `Level` 用 zap 自己的 `zapcore.Level`。`zapcore.InvalidLevel` 这类值能编译，但 `Config.Validate` 和 `NewZapLog` 会返回错误；`zaplumberjack.NewZapLumberjack` 遇到无效级别时会 panic。
+- `Level` 用 zap 自己的 `zapcore.Level`。`zapcore.InvalidLevel` 这类值能编译，但 `Config.Validate` 和 `NewZapLog` 会返回错误；`zaplumberjack.NewZapLumberjack` 遇到无效级别时会 panic。没有输出路径、没有文件名、`Skip` 为负数的配置同样会被拒绝。
 - `Debug` 决定开发模式的行为，不影响日志格式。
 
 同一句 `LOG.Info("hello", zap.String("k", "v"))` 在两种格式下：
@@ -243,11 +243,11 @@ zaplog.LOG.Error("错误信息", zap.Int("key1", 1), zap.Error(errors.New("错�
 
 ### 3. **使用 `SugaredLogger`**
 
-使用 `zaplog.SUG` 简洁地记录日志，支持变参形式：
+使用 `zaplog.SUG` 简洁地记录日志。以 `w` 结尾的方法接收键值对，以 `f` 结尾的方法接收格式串：
 
 ```go
-zaplog.SUG.Debug("简化日志", "key1", "value1", "key2", 2)
-zaplog.SUG.Error("简化错误", errors.New("错误"))
+zaplog.SUG.Debugw("简化日志", "key1", "value1", "key2", 2)
+zaplog.SUG.Errorf("简化错误: %v", errors.New("错误"))
 ```
 
 ### 4. **创建子日志（SubZap）**
@@ -259,7 +259,7 @@ zaplog.SUG.Error("简化错误", errors.New("错误"))
 ```go
 zp := zaplog.LOGGER.SubZap(zap.String("module", "abc"), zap.String("key", "value"))
 zp.LOG.Debug("子日志信息", zap.Int("a", 1))
-zp.SUG.Error("简化子日志错误", 1, 2, 3)
+zp.SUG.Errorw("简化子日志错误", "code", 1)
 ```
 
 #### 使用 `NewZap` 创建子日志：
@@ -271,11 +271,11 @@ zp.LOG.Debug("子日志信息2", zap.Int("a", 2))
 
 ### 5. **在 SugaredLogger 中处理多参数**
 
-在 `SugaredLogger` 中，您可以传递各种类型的参数，包括数组和切片：
+在 `SugaredLogger` 中，您可以传递各种类型的参数，包括数组和切片。以 `ln` 结尾的方法在每两个参数之间加空格；`Debug` 这类方法在字符串旁边不加空格，`Debug("abc", 1)` 打出来是 `abc1`：
 
 ```go
-zaplog.SUG.Debug("调试信息", 1, 2, 3)
-zaplog.SUG.Debug([]int{0, 1, 2})
+zaplog.SUG.Debugln("调试信息", 1, 2, 3)
+zaplog.SUG.Debugln([]int{0, 1, 2})
 ```
 
 ---
@@ -313,11 +313,11 @@ MIT 许可证 - 详见 [LICENSE](LICENSE)。
 2. **克隆**：克隆 Fork 的项目（`git clone https://github.com/yourname/repo-name.git`）
 3. **导航**：进入克隆的项目（`cd repo-name`）
 4. **分支**：创建功能分支（`git checkout -b feature/xxx`）
-5. **编码**：实现您的更改并编写全面的测试
+5. **编码**：实现您的更改，并给主要用法写测试
 6. **测试**：（Golang 项目）确保测试通过（`go test ./...`）并遵循 Go 代码风格约定
 7. **文档**：面向用户的更改需要更新文档
 8. **暂存**：暂存更改（`git add .`）
-9. **提交**：提交更改（`git commit -m "Add feature xxx"`）确保向后兼容的代码
+9. **提交**：提交更改（`git commit -m "Add feature xxx"`）
 10. **推送**：推送到分支（`git push origin feature/xxx`）
 11. **PR**：在 GitHub 上打开 Merge Request（在 GitHub 网页上）并提供详细描述
 

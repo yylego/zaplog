@@ -65,10 +65,12 @@ func SetLog(zapLog *zap.Logger) {
 // ReplaceGlobals routes this package, zap.L() and slog.Default() to zapLog and returns a restore function.
 // Run it at startup, before deriving sub logs; instances derived from zap.L() and slog.Default() before it runs keep the old log.
 // slog.SetDefault also routes the standard log package's output to this log; restore undoes that change too.
+// Logs made through slog include a stack trace from ERROR, even when zapLog has one from WARN.
 //
 // ReplaceGlobals 让包级日志、zap.L() 和 slog.Default() 共用 zapLog，返回恢复函数。
 // 应在启动时、派生子日志前安装；此前从 zap.L() 或 slog.Default() 派生的实例不会迁移。
 // slog.SetDefault 还会让标准库 log 包的输出走这个日志，恢复函数也会还原这项变化。
+// 通过 slog 打的日志从 ERROR 起附调用栈，即使 zapLog 设成从 WARN 起附。
 func ReplaceGlobals(zapLog *zap.Logger) func() {
 	previousZap, previousAlias := LOGGER, ZAP
 	previousLog, previousSug := LOG, SUG

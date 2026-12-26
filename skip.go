@@ -39,9 +39,11 @@ func NewSkipLogs(zapLog *zap.Logger) *SkipLogs {
 
 // Skip returns a log with the specified skip depth
 // Uses pre-configured instances (0-4); remaining instances are created and cached on demand
+// A negative depth takes back frames the base log skips, the same as zap.AddCallerSkip
 //
 // Skip 返回指定跳过深度的日志实例
 // 使用预配置的实例 (0-4) 或按需创建/缓存新实例
+// 负数抵消基础日志已经跳过的层数，跟 zap.AddCallerSkip 一样
 func (Z *SkipLogs) Skip(skipDepth int) *zap.Logger {
 	switch skipDepth {
 	case 0:
@@ -55,15 +57,11 @@ func (Z *SkipLogs) Skip(skipDepth int) *zap.Logger {
 	case 4:
 		return Z.Skip4
 	default:
-		if skipDepth > 0 {
-			if res, ok := Z.cache.Load(skipDepth); ok { // Fast path with no new log // 快速路径，不用新建日志实例
-				return res.(*zap.Logger)
-			}
-			res, _ := Z.cache.LoadOrStore(skipDepth, newSkipDepth(Z.amino, skipDepth)) // The one stored wins // 存进去的那个胜出
+		if res, ok := Z.cache.Load(skipDepth); ok { // Fast path with no new log // 快速路径，不用新建日志实例
 			return res.(*zap.Logger)
-		} else {
-			return Z.Skip0
 		}
+		res, _ := Z.cache.LoadOrStore(skipDepth, newSkipDepth(Z.amino, skipDepth)) // The one stored wins // 存进去的那个胜出
+		return res.(*zap.Logger)
 	}
 }
 

@@ -28,8 +28,8 @@ func TestNewSkipZaps(t *testing.T) {
 	}
 }
 
-// TestSkipZaps_Skip checks Skip(0) to Skip(4) give the prebuilt ones, and below zero gives Skip0
-// TestSkipZaps_Skip 检查 Skip(0) 到 Skip(4) 返回预先建好的实例，小于零时返回 Skip0
+// TestSkipZaps_Skip checks Skip(0) to Skip(4) give the prebuilt ones
+// TestSkipZaps_Skip 检查 Skip(0) 到 Skip(4) 返回预先建好的实例
 func TestSkipZaps_Skip(t *testing.T) {
 	skipZaps := NewSkipZaps(zap.NewNop())
 	require.Same(t, skipZaps.Skip0, skipZaps.Skip(0))
@@ -37,7 +37,21 @@ func TestSkipZaps_Skip(t *testing.T) {
 	require.Same(t, skipZaps.Skip2, skipZaps.Skip(2))
 	require.Same(t, skipZaps.Skip3, skipZaps.Skip(3))
 	require.Same(t, skipZaps.Skip4, skipZaps.Skip(4))
-	require.Same(t, skipZaps.Skip0, skipZaps.Skip(-1))
+}
+
+// TestSkipZaps_Negative checks Skip(-1) takes back the one frame the base log skips, LOG and SUG alike
+// TestSkipZaps_Negative 检查 Skip(-1) 抵消基础日志已经跳过的一层，LOG 和 SUG 都一样
+func TestSkipZaps_Negative(t *testing.T) {
+	core, logs := observer.New(zapcore.DebugLevel)
+	skipZaps := NewSkipZaps(zap.New(core, zap.AddCaller(), zap.AddCallerSkip(1)))
+	skipZaps.Skip(-1).LOG.Debug("abc")
+	skipZaps.Skip(-1).SUG.Debug("xyz")
+
+	entries := logs.TakeAll()
+	require.Len(t, entries, 2)
+	for _, item := range entries {
+		require.Equal(t, "github.com/yylego/zaplog.TestSkipZaps_Negative", item.Caller.Function)
+	}
 }
 
 // TestSkipZaps_SkipCache checks a depth past 4 is built once and cached, also when goroutines ask it at once (run with -race)

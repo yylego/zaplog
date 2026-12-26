@@ -21,7 +21,7 @@ func TestWithPanicCause(t *testing.T) {
 			require.True(t, ok)
 			require.ErrorIs(t, value, cause)
 		}()
-		zapLog.WithOptions(WithPanicCause(cause)).Panic("ERROR", zap.Error(cause))
+		zapLog.WithOptions(WithPanicCause(cause)).Panic("write config", zap.Error(cause))
 	}()
 
 	// The PANIC log is written before the panic
@@ -32,7 +32,7 @@ func TestWithPanicCause(t *testing.T) {
 
 	// Without the option, zap panics with the message string
 	// 不加这个选项时，zap 用日志消息字符串 panic
-	require.PanicsWithValue(t, "ERROR", func() {
-		zapLog.Panic("ERROR", zap.Error(cause))
+	require.PanicsWithValue(t, "write config", func() {
+		zapLog.Panic("write config", zap.Error(cause))
 	})
 }

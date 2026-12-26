@@ -64,7 +64,7 @@ func ValidateLevel(level zapcore.Level) error {
 // 两种都用 ISO8601 时间和大写级别，区别在排版和调用位置，见上面的样例
 func NewEncoderConfig(encoding Encoding) zapcore.EncoderConfig {
 	if err := encoding.Validate(); err != nil {
-		panic(err)
+		panic(errors.WithMessage(err, "new encoder config is wrong"))
 	}
 	var encoderConfig zapcore.EncoderConfig
 	if encoding == EncodingJSON {
@@ -113,10 +113,15 @@ func NewCallerEncoderFullPath() func(caller zapcore.EntryCaller, enc zapcore.Pri
 
 // NewLoggerOptionsWithSkip creates log options with stack trace settings
 // Debug mode shows stack trace from warn and makes DPanic panic, production shows stack trace from error, the encoding plays no part here
+// Panics when skipDepth is negative, since a new log has no skipped frames to take back
 //
 // NewLoggerOptionsWithSkip 创建带有堆栈跟踪设置的日志选项
-// 调试模式从 warn 级别显示堆栈跟踪，生产模式从 error 级别显示
+// 调试模式从 warn 级别显示堆栈跟踪，并让 DPanic 会 panic，生产模式从 error 级别显示，跟编码无关
+// skipDepth 为负数时 panic，新建的日志没有已跳过的层数可以抵消
 func NewLoggerOptionsWithSkip(debug bool, skipDepth int) []zap.Option {
+	if skipDepth < 0 {
+		panic(errors.Errorf("invalid skipDepth value: %d is negative", skipDepth))
+	}
 	var options = []zap.Option{zap.AddCaller(), zap.AddCallerSkip(skipDepth)}
 
 	if debug {

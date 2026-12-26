@@ -1,6 +1,7 @@
 package zaplog_test
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -86,9 +87,11 @@ func TestMustNewZap(t *testing.T) {
 	require.Panics(t, func() { zaplog.MustNewZap(zaplog.NewConfig().WithEncoding("text")) })
 }
 
-// TestZap_Close checks Close syncs the log with no error
-// TestZap_Close 检查 Close 刷新日志且不出错
+// TestZap_Close checks Close works on a log that writes to both stdout and a file, though stdout does not support sync in most cases
+// TestZap_Close 检查同时写 stdout 和文件的日志能正常 Close，尽管 stdout 可能不支持 sync
 func TestZap_Close(t *testing.T) {
-	zp, _ := newObservedZap()
+	path := filepath.Join(t.TempDir(), "app.log")
+	zp := zaplog.MustNewZap(zaplog.NewConfig().AddOutputPaths(path))
+	zp.LOG.Info("abc")
 	require.NoError(t, zp.Close())
 }

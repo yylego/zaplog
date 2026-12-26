@@ -36,12 +36,23 @@ func TestNewSkipLogs(t *testing.T) {
 	require.Equal(t, "github.com/yylego/zaplog.TestNewSkipLogs", entries[0].Caller.Function)
 }
 
+// TestSkipLogs_Negative checks Skip(-1) takes back the one frame the base log skips
+// TestSkipLogs_Negative 检查 Skip(-1) 抵消基础日志已经跳过的一层
+func TestSkipLogs_Negative(t *testing.T) {
+	core, logs := observer.New(zapcore.DebugLevel)
+	skipLogs := NewSkipLogs(zap.New(core, zap.AddCaller(), zap.AddCallerSkip(1)))
+	skipLogs.Skip(-1).Debug("abc")
+
+	entries := logs.TakeAll()
+	require.Len(t, entries, 1)
+	require.Equal(t, "github.com/yylego/zaplog.TestSkipLogs_Negative", entries[0].Caller.Function)
+}
+
 // TestSkipLogs_SkipCache checks a depth past 4 is built once and cached, also when goroutines ask it at once (run with -race)
 // TestSkipLogs_SkipCache 检查大于 4 的深度只创建一次并被缓存，多个协程同时取也一样（用 -race 运行）
 func TestSkipLogs_SkipCache(t *testing.T) {
 	skipLogs := NewSkipLogs(zap.NewNop())
 	require.Same(t, skipLogs.Skip(7), skipLogs.Skip(7))
-	require.Same(t, skipLogs.Skip0, skipLogs.Skip(-1)) // Below zero gives Skip0 // 小于零时返回 Skip0
 
 	results := make([]*zap.Logger, 10)
 	var wg sync.WaitGroup

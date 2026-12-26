@@ -20,4 +20,7 @@ func TestNewStdoutZapLogger(t *testing.T) {
 	zapLog := NewStdoutZapLogger(EncodingJSON, false, zapcore.WarnLevel, 0)
 	require.False(t, zapLog.Core().Enabled(zapcore.InfoLevel))
 	require.True(t, zapLog.Core().Enabled(zapcore.WarnLevel))
+
+	require.Panics(t, func() { NewStdoutZapLogger(EncodingJSON, false, zapcore.InvalidLevel, 0) })
+	require.Panics(t, func() { NewStdoutZapLogger(EncodingJSON, false, zapcore.InfoLevel, -1) })
 }

@@ -23,7 +23,9 @@ type ZapLogw struct {
 // NewZapLogw wraps zap.SugaredLogger in a new ZapLogw instance
 // NewZapLogw 从 zap.SugaredLogger 创建新的 ZapLogw 封装器
 func NewZapLogw(sug *zap.SugaredLogger) *ZapLogw {
-	return &ZapLogw{sug: sug}
+	return &ZapLogw{
+		sug: sug,
+	}
 }
 
 // Debug logs a DEBUG message with key-value pairs
